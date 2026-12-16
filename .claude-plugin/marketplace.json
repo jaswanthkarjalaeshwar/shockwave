@@ -1,0 +1,12 @@
+{
+  "name": "blast-radius-skills",
+  "owner": { "name": "BlastRadius maintainers" },
+  "description": "BlastRadius: deterministic change-impact analysis as an Agent Skill.",
+  "plugins": [
+    {
+      "name": "blast-radius",
+      "source": "./",
+      "description": "What a change could break, why, how far it spreads and what to test (Python, JS/TS)."
+    }
+  ]
+}

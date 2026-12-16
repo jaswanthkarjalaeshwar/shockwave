@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate SKILL.md
+        run: python tools/validate_skill.py
+      - name: Security lint (AST)
+        run: python tools/security_lint.py
+      - name: Standard library only, Python 3.10 grammar
+        run: python tools/check_stdlib_only.py
+      - name: Secret scan
+        run: python tools/scan_secrets.py
+      - name: Compile all
+        run: python -m compileall -q skills tests tools evals
+
+  test:
+    needs: lint-and-validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.10" }
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: windows-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit, integration, security, scenario and mutation tests
+        run: python -m unittest discover -s tests -t . -v
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build twice and compare
+        run: |
+          python tools/package_skill.py --out dist/a.zip
+          python tools/package_skill.py --out dist/b.zip
+          cmp dist/a.zip dist/b.zip
+      - name: Smoke test from the extracted package
+        run: |
+          target="$RUNNER_TEMP/extracted skill é"
+          mkdir -p "$target"
+          python -c "import sys, zipfile; zipfile.ZipFile('dist/a.zip').extractall(sys.argv[1])" "$target"
+          python -I "$target/blast-radius/scripts/blast_radius.py" capabilities
+          python -I "$target/blast-radius/scripts/blast_radius.py" analyze --repo fixtures/polyglot --files services/core/users.py --format json > "$RUNNER_TEMP/report.json"
+          python -I "$target/blast-radius/scripts/blast_radius_lib/schema_validate.py" "$target/blast-radius/assets/schemas/report.schema.json" "$RUNNER_TEMP/report.json"
