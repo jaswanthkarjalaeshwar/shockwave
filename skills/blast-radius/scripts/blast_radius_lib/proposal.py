@@ -22,7 +22,7 @@ _STOP = {
     "util", "config", "settings", "default", "error", "errors", "result", "results", "table", "column", "field",
     "fields", "id", "key", "keys", "path", "paths", "string", "number", "true", "false", "none", "null", "return",
 }
-_TOKEN = re.compile(r"`([^`\n]{1,200})`|([A-Za-z_./@$\-][\w./@$\-:]*[\w$])")
+_TOKEN = re.compile(r"`([^`\n]{1,200})`|([A-Za-z_./@$\-][\w./@$\-:{}<>\[\]]*[\w$}>\]])")
 
 
 def match_proposal(text, graph, index, rep, max_targets=25):
@@ -35,6 +35,10 @@ def match_proposal(text, graph, index, rep, max_targets=25):
                 tokens.append((tok, lineno, bool(m.group(1))))
         for m in re.finditer(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(/[\w/{}:<>\-.\[\]]*)", line):
             tokens.append((m.group(1) + " " + m.group(2), lineno, True))
+        for m in re.finditer(r"(?i)\b([A-Za-z_][\w.]*)\s+(?:table|model|collection)\b|\b(?:table|model)\s+[`\"']?([A-Za-z_][\w.]*)", line):
+            name = m.group(1) or m.group(2)
+            if name and name.lower() not in ("the", "a", "an", "this", "that", "new", "old"):
+                tokens.append((name, lineno, True))
     by_name = {}
     by_path = {}
     routes = {}
@@ -46,8 +50,10 @@ def match_proposal(text, graph, index, rep, max_targets=25):
         if kind == "file":
             by_path[node["path"]] = nid
         elif kind in ("symbol",):
-            by_name.setdefault(node["name"].split(".")[-1], []).append(nid)
-            by_name.setdefault(node["name"], []).append(nid)
+            for key in {node["name"].split(".")[-1], node["name"]}:
+                bucket = by_name.setdefault(key, [])
+                if nid not in bucket:
+                    bucket.append(nid)
         elif kind == "route":
             routes.setdefault(normalize_route(node["name"].split(" ", 1)[1]), []).append(nid)
         elif kind == "env_var":

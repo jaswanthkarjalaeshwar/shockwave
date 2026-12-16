@@ -881,9 +881,9 @@ class _Extractor:
                 prev = toks[k - 1][1] if k > 0 else None
                 after_dot = k > 0 and toks[k - 1][0] == "p" and prev in (".", "?.")
                 if v == "require" and not after_dot and _is(toks, k + 1, "(", "p"):
-                    self._require(k, b, scope)
+                    self._require(k, b, scope, decl_names)
                 elif v == "import" and _is(toks, k + 1, "(", "p"):
-                    self._dynamic_import(k, b, scope)
+                    self._dynamic_import(k, b, scope, decl_names)
                 elif v in ("jest", "vi") and _is(toks, k + 1, ".", "p") and _v(toks, k + 2) in (
                         "mock", "doMock", "unmock", "requireActual", "importActual", "requireMock", "importMock") \
                         and _is(toks, k + 3, "(", "p"):
@@ -972,7 +972,14 @@ class _Extractor:
             return ("named", pairs)
         return None
 
-    def _require(self, k, b, scope):
+    @staticmethod
+    def _binding_scope(binding, scope, decl_names):
+        if not binding or not decl_names:
+            return scope
+        locals_ = [binding[1]] if binding[0] == "ns" else [p[1] for p in binding[1]]
+        return MODULE_SCOPE if locals_ and all(x in decl_names for x in locals_) else scope
+
+    def _require(self, k, b, scope, decl_names=()):
         toks = self.toks
         spec = _string_value(toks[k + 2]) if k + 2 < b else None
         close = _match_close(toks, k + 1, b)
@@ -981,6 +988,7 @@ class _Extractor:
                                           "detail": "require() with a non-literal argument"})
             return
         binding = self._binding_before(k)
+        scope = self._binding_scope(binding, scope, decl_names)
         member = _v(toks, close + 2) if _is(toks, close + 1, ".", "p") else None
         if binding and binding[0] == "ns":
             names = [[member, binding[1]]] if member else [["*", binding[1]]]
@@ -991,7 +999,7 @@ class _Extractor:
             self.add_import(spec, [["*", "*"]] if member is None else [[member, member]], "require_side_effect",
                             toks[k][2], scope)
 
-    def _dynamic_import(self, k, b, scope):
+    def _dynamic_import(self, k, b, scope, decl_names=()):
         toks = self.toks
         spec = _string_value(toks[k + 2]) if k + 2 < b else None
         if spec is None:
@@ -999,6 +1007,7 @@ class _Extractor:
                                           "detail": "import() with a non-literal specifier"})
             return
         binding = self._binding_before(k)
+        scope = self._binding_scope(binding, scope, decl_names)
         names = [["*", "*"]]
         if binding and binding[0] == "ns":
             names = [["*", binding[1]]]

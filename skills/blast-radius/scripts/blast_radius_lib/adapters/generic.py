@@ -513,6 +513,13 @@ def _dockerfile(rel, text):
                 if isinstance(src, str) and "://" not in src:
                     refs.append({"path": src, "line": lineno, "rule": "dockerfile_" + instr.lower()})
         elif instr in ("CMD", "ENTRYPOINT", "RUN"):
+            if rest.strip().startswith("["):
+                try:
+                    items = json.loads(rest.strip())
+                    if isinstance(items, list):
+                        rest = " ".join(str(x) for x in items)
+                except ValueError:
+                    pass
             for token in re.findall(r"[A-Za-z0-9_./\-]+", rest):
                 if "/" in token or re.search(r"\.(py|js|mjs|cjs|ts|sh)$", token):
                     refs.append({"path": token, "line": lineno, "rule": "dockerfile_" + instr.lower(), "candidate": True})

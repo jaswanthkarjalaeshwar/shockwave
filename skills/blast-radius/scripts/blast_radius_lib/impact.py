@@ -85,7 +85,9 @@ class Traversal:
                         e = g.edges[idx]
                         if e["kind"] != "imports":
                             continue
-                        if set(e["attrs"].get("names") or ()) & names:
+                        enames = set(e["attrs"].get("names") or ())
+                        star = "*" in enames and e["provenance"]["rule"] in ("es_reexport_star", "star_import")
+                        if enames & names or star:
                             yield e["src"], idx, ("broken" if m == "broken" else "import"), e["certainty"] == "inferred", False
         for idx in g.inc.get(v, ()):
             e = g.edges[idx]
