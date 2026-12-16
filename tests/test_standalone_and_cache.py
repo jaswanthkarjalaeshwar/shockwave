@@ -20,8 +20,9 @@ class StandaloneTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["tool"]["name"], "blast-radius")
         repo = copy_fixture("polyglot")
         git_init(repo)
-        write_files(repo, {"services/core/users.py": open(os.path.join(repo, "services", "core", "users.py")).read()
-                           .replace("def get_user(uid):", "def get_user(uid, include_deleted=False):")})
+        with open(os.path.join(repo, "services", "core", "users.py"), encoding="utf-8") as fh:
+            users = fh.read()
+        write_files(repo, {"services/core/users.py": users.replace("def get_user(uid):", "def get_user(uid, include_deleted=False):")})
         code, out, err = run_cli(["analyze", "--repo", repo, "--worktree", "--format", "json", "--deterministic"],
                                  script=script, cwd=new_dir("elsewhere"))
         self.assertEqual(code, 0, err)

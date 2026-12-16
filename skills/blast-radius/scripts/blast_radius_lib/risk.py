@@ -44,7 +44,8 @@ def band_rank(name, rubric=None):
     return names.index(name) if name in names else -1
 
 
-def assess(graph, trav, changeset, files_agg, tests, external, uncertain, critical_globs, report, rubric=None):
+def assess(graph, trav, changeset, files_agg, tests, external, uncertain, critical_globs, report, rubric=None,
+           contracts=()):
     rubric = rubric or load_rubric()
     F = rubric["factors"]
     state = trav.state
@@ -115,12 +116,15 @@ def assess(graph, trav, changeset, files_agg, tests, external, uncertain, critic
             modified.append(sym["node"])
     for item in external:
         surface.append(item["node"])
+    contract_breaking = [c for c in contracts if c["compatibility"] == "breaking" and c["category"] in
+                         ("function_signature", "export", "route", "data_shape", "event_payload")]
     pc = F["public_contract"]
-    pts = pc["breaking_points"] if breaking else (pc["surface_points"] if surface else (pc["modified_points"] if modified else 0))
-    add("public_contract", pts, len(breaking) + len(surface) + len(modified),
-        "%d breaking public change(s), %d public surface(s) in the impact set, %d modified public symbol(s)"
-        % (len(breaking), len(surface), len(modified)),
-        [report.node_evidence(graph, x) for x in (breaking + surface + modified)[:6]])
+    pts = pc["breaking_points"] if (breaking or contract_breaking) else (pc["surface_points"] if surface else (pc["modified_points"] if modified else 0))
+    add("public_contract", pts, len(breaking) + len(contract_breaking) + len(surface) + len(modified),
+        "%d breaking public change(s), %d breaking contract item(s), %d public surface(s) in the impact set, "
+        "%d modified public symbol(s)" % (len(breaking), len(contract_breaking), len(surface), len(modified)),
+        [report.node_evidence(graph, x) for x in (breaking + surface + modified)[:6]] +
+        [e for c in contract_breaking[:3] for e in c["evidence"][:1]])
 
     # data integrity
     di = F["data_integrity"]
@@ -145,10 +149,12 @@ def assess(graph, trav, changeset, files_agg, tests, external, uncertain, critic
         elif is_auth_sensitive(node):
             named.append(s.node)
     ss = F["security_sensitive"]
-    pts = ss["marker_points"] if marked else (ss["name_points"] if named else 0)
-    add("security_sensitive", pts, len(marked) + len(named),
-        "%d changed node(s) carry auth markers; %d have auth-related names or paths" % (len(marked), len(named)),
-        [report.node_evidence(graph, x) for x in (marked + named)[:5]])
+    auth_removed = [c for c in contracts if c["category"] == "auth" and c["compatibility"] == "breaking"]
+    pts = ss["marker_points"] if (marked or auth_removed) else (ss["name_points"] if named else 0)
+    add("security_sensitive", pts, len(marked) + len(named) + len(auth_removed),
+        "%d changed node(s) carry auth markers; %d auth marker(s) removed; %d have auth-related names or paths"
+        % (len(marked), len(auth_removed), len(named)),
+        [report.node_evidence(graph, x) for x in (marked + named)[:5]] + [e for c in auth_removed[:3] for e in c["evidence"][:1]])
 
     # reversibility
     rv = F["reversibility"]

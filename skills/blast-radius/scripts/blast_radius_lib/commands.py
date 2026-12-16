@@ -515,7 +515,7 @@ def run_analyze(args, command="analyze"):
     for s in missing_seeds[:20]:
         rep.warn("seed_not_in_graph", "changed entity %s has no node in the graph (unsupported or excluded file)" % s.node)
     return _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, trav, new_index, linker,
-                   changed_paths, budgets, cache, diff_sha, base_sha, head_sha, problems, proposal, command)
+                   changed_paths, budgets, cache, diff_sha, base_sha, head_sha, problems, proposal, command, old_facts)
 
 
 def _current_snapshot(root, excludes, rep):
@@ -586,10 +586,17 @@ def _restricted_result(rep, caps, filediffs, problems, args):
 
 
 def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, trav, index, linker, changed_paths,
-            budgets, cache, diff_sha, base_sha, head_sha, problems, proposal, command):
+            budgets, cache, diff_sha, base_sha, head_sha, problems, proposal, command, old_facts=None):
+    from .contracts import contract_drift
+    from .sequencing import plan as sequencing_plan
     state = trav.state
     files_agg = aggregate_files(graph, state, changed_paths)
     external = external_consumers(graph, state, index.facts, linker)
+    for sym in cs.symbols:
+        sym["evidence"] = [rep.node_evidence(graph, sym["node"])] if sym["node"] in graph.nodes else []
+    for o in cs.other:
+        o["evidence"] = [rep.node_evidence(graph, o["node"])] if o["node"] in graph.nodes else []
+    contracts = contract_drift(graph, cs, old_facts or {}, index.facts, rep)
     # ---------------------------------------------------------------- uncertainties in scope
     uncertain = []
     for u in linker.uncertain:
@@ -607,7 +614,8 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
     inferred_used = sum(1 for nid, st in state.items() if st.get("via") is not None and graph.edges[st["via"]]["certainty"] == "inferred")
     # ---------------------------------------------------------------- tests, risk
     tests = analyze_tests(graph, trav, cs, index.facts, index.records, args.critical or [], rep)
-    risk = assess(graph, trav, cs, files_agg, tests, external, uncertain, args.critical or [], rep)
+    risk = assess(graph, trav, cs, files_agg, tests, external, uncertain, args.critical or [], rep, contracts=contracts)
+    sequencing = sequencing_plan(graph, cs, contracts, files_agg, external, state)
     # ---------------------------------------------------------------- impact sections
     impact_files = []
     for path in sorted(files_agg, key=lambda p: ({"direct": 0, "transitive": 1, "potential_runtime": 2}[files_agg[p]["class"]],
@@ -634,12 +642,7 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
     ext_out = []
     for x in external:
         ext_out.append(dict(x, evidence=[rep.node_evidence(graph, x["node"])]))
-    # changed symbols evidence
-    for sym in cs.symbols:
-        sym["evidence"] = [rep.node_evidence(graph, sym["node"])] if sym["node"] in graph.nodes else []
-    for o in cs.other:
-        o["evidence"] = [rep.node_evidence(graph, o["node"])] if o["node"] in graph.nodes else []
-    _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk)
+    _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk, contracts)
     # ---------------------------------------------------------------- coverage
     by_lang = {}
     for rel, f in index.facts.items():
@@ -684,6 +687,8 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
         "tests": {"associated": len(tests["associated"]), "may_need_updating": len(tests["may_need_updating"]),
                   "untested_critical": len(tests["untested_critical"])},
         "uncertainties": len(uncertain),
+        "contract_changes": {k: sum(1 for c in contracts if c["compatibility"] == k)
+                             for k in ("breaking", "potentially_breaking", "compatible", "informational")},
         "inferred_edges_on_paths": inferred_used,
         "security_events": len(rep.security_events),
     }
@@ -707,6 +712,8 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
         "uncertainties": uncertain,
         "tests": tests,
         "risk": risk,
+        "contracts": contracts,
+        "sequencing": sequencing,
     }
     if old_graph is not None:
         from .delta import graph_delta
@@ -733,8 +740,15 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
     return Result(env, exit_code)
 
 
-def _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk):
+def _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk, contracts=()):
     state = trav.state
+    for c in [c for c in contracts if c["compatibility"] == "breaking" and c["category"] != "function_signature"][:20]:
+        rep.finding("contract_change", "%s contract change on %s: %s" % (c["category"].replace("_", " "), c["subject"],
+                                                                          c["description"]),
+                    "high", "derived", "ast" if c["support"] == "supported" else "heuristic",
+                    "high" if c["support"] == "supported" else "medium",
+                    "compared parsed before and after structure" if c["support"] == "supported"
+                    else "compared token- or regex-derived structure", c["evidence"], {"contract": c["id"]})
     for s in cs.seeds:
         if s.mode != "broken" or s.node not in graph.nodes:
             continue
