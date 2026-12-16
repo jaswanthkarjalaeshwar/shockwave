@@ -1,0 +1,73 @@
+{
+  "rubric": "blast-radius.risk-rubric",
+  "version": "1.0.0",
+  "disclaimer": "A prioritization aid computed from static evidence. It is not a calibrated probability of failure and must not be read as one.",
+  "bands": [
+    {"name": "low", "min_points": 0},
+    {"name": "moderate", "min_points": 4},
+    {"name": "elevated", "min_points": 8},
+    {"name": "high", "min_points": 13}
+  ],
+  "factors": {
+    "impact_scope": {
+      "max": 4,
+      "description": "Number of files reached by direct, transitive and potential runtime impact.",
+      "thresholds": [[1, 1], [4, 2], [11, 3], [31, 4]]
+    },
+    "centrality": {
+      "max": 3,
+      "description": "Largest number of distinct dependent files of any changed node.",
+      "thresholds": [[3, 1], [10, 2], [25, 3]]
+    },
+    "criticality": {
+      "max": 3,
+      "description": "Changed (3) or impacted (2) nodes in paths matching --critical globs or the default critical patterns.",
+      "changed_points": 3,
+      "impacted_points": 2
+    },
+    "public_contract": {
+      "max": 3,
+      "description": "Removed or signature-changed public symbols (3), changed HTTP routes or package exports (2), other modified public symbols (1).",
+      "breaking_points": 3,
+      "surface_points": 2,
+      "modified_points": 1
+    },
+    "data_integrity": {
+      "max": 4,
+      "description": "Destructive schema change (4), additive schema change (2), database consumers in the impact set only (1).",
+      "destructive_points": 4,
+      "additive_points": 2,
+      "consumer_points": 1
+    },
+    "security_sensitive": {
+      "max": 3,
+      "description": "Changed code with authentication or authorization markers (decorators, dependencies) or auth-related names and paths.",
+      "marker_points": 3,
+      "name_points": 2
+    },
+    "reversibility": {
+      "max": 3,
+      "description": "Destructive data operations (3); deleted or renamed files, removed dependencies (2); dependency or configuration changes (1).",
+      "destructive_points": 3,
+      "removal_points": 2,
+      "config_points": 1
+    },
+    "test_evidence": {
+      "max": 3,
+      "description": "Critical changed or impacted nodes with no discoverable test (1 to 3); no associated test at all for a non-empty impact set (1).",
+      "untested_thresholds": [[1, 2], [5, 3]],
+      "no_tests_points": 1
+    },
+    "unknown_external": {
+      "max": 3,
+      "description": "Published package exports (2) or HTTP routes (1) in the impact set, plus 1 when unresolved dynamic imports, reflection or dependency injection appear in impacted scopes.",
+      "package_points": 2,
+      "route_points": 1,
+      "dynamic_points": 1
+    }
+  },
+  "default_critical_patterns": [
+    "**/auth/**", "**/security/**", "**/payment*/**", "**/billing/**", "**/checkout/**", "**/migrations/**",
+    "**/*auth*.*", "**/*payment*.*", "**/*billing*.*", "**/*crypto*.*", "**/*permission*.*"
+  ]
+}

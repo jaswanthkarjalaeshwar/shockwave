@@ -1,0 +1,4 @@
+{
+  "db": {"host": "localhost", "pool": 5},
+  "features": {"signup": true}
+}

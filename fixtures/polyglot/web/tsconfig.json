@@ -1,0 +1,7 @@
+{
+  // path aliases used by the web app
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@/*": ["src/*"] },
+  }
+}

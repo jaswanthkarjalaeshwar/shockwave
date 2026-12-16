@@ -1,0 +1,6 @@
+{
+  "name": "@acme/web",
+  "private": true,
+  "dependencies": {"react": "^18.2.0"},
+  "devDependencies": {"vitest": "^1.6.0", "typescript": "^5.4.0"}
+}
