@@ -38,6 +38,19 @@ def _value_sig(value):
     return {"type": type(value).__name__, "hash": sha256_text(dumped)[:12]}
 
 
+_SENSITIVE_KEY = re.compile(r"(?i)(password|passwd|pwd|passphrase|secret|token|api[_\-]?key|apikey|access[_\-]?key|"
+                            r"private[_\-]?key|credential|signing|encryption)")
+
+
+def _safe_sig(key, value):
+    """Value signature for change detection; sensitive keys keep only the type (no hash of the secret)."""
+    sig = _value_sig(value)
+    if _SENSITIVE_KEY.search(key.split(".")[-1]):
+        sig["hash"] = None
+        sig["sensitive"] = True
+    return sig
+
+
 def flatten_keys(obj, text=None, max_keys=500, max_depth=6):
     out = []
     stack = [("", obj, 0, 0)]
@@ -56,7 +69,7 @@ def flatten_keys(obj, text=None, max_keys=500, max_depth=6):
                         line, npos = _line_of(text, k, pos)
                 if isinstance(value, dict) and value:
                     stack.append((full, value, depth + 1, npos))
-                out.append(dict(key=full, line=line or 1, leaf=not (isinstance(value, dict) and value), **_value_sig(value)))
+                out.append(dict(key=full, line=line or 1, leaf=not (isinstance(value, dict) and value), **_safe_sig(full, value)))
         if len(out) >= max_keys:
             break
     return sorted(out, key=lambda x: x["key"])
@@ -304,7 +317,9 @@ def _ini_config(rel, text):
         m = re.match(r"^([^=:\s][^=:]*?)\s*[=:]\s*(.*)$", line)
         if m:
             key = (section + "." if section else "") + m.group(1).strip()
-            keys.append({"key": key, "line": lineno, "leaf": True, "type": "str", "hash": sha256_text(m.group(2))[:12]})
+            sensitive = bool(_SENSITIVE_KEY.search(m.group(1)))
+            keys.append({"key": key, "line": lineno, "leaf": True, "type": "str",
+                         "hash": None if sensitive else sha256_text(m.group(2))[:12]})
     return {"lang": "ini", "adapter": ADAPTER_VERSION, "config_keys": keys[:500],
             "parse": {"ok": True, "mode": "lines", "error": None}}
 

@@ -433,6 +433,9 @@ class Linker:
             f = self.facts[rel]
             if f.get("lang") == "python":
                 self._py_imports(rel, f)
+                for init in self._init_chain(rel):
+                    self.g.add_edge(file_id(rel), file_id(init), "imports", "observed", "python", "package_init_self",
+                                    rel, None, names=[])
             elif f.get("lang") in ("js", "ts"):
                 self._js_imports(rel, f)
         for rel in sorted(self.facts):
@@ -572,8 +575,28 @@ class Linker:
         if key.endswith("/"):
             return
         self.g.add_edge(src, file_id(key), "imports", certainty, "python", rule, rel, line, names=list(names), **flags)
+        if rule != "package_init":
+            for init in self._init_chain(key):
+                if file_id(init) != src:
+                    self.g.add_edge(src, file_id(init), "imports", certainty, "python", "package_init", rel, line,
+                                    names=[], **flags)
+
+    def _init_chain(self, key):
+        """Ancestor package __init__.py files Python executes before importing the module at ``key``."""
+        chain = []
+        d = posixpath.dirname(key)
+        if key.endswith(("/__init__.py", "/__init__.pyi")) or key in ("__init__.py", "__init__.pyi"):
+            d = posixpath.dirname(d) if "/" in key else None
+        while d:
+            init = d + "/__init__.py"
+            if init not in self.files:
+                break
+            chain.append(init)
+            d = posixpath.dirname(d)
+        return chain
 
     def _py_parent_inits(self, src, module, rel, line, flags):
+        """Ancestor packages of an absolute ``import a.b.c`` (also covered by _init_chain for file targets)."""
         parts = module.split(".")
         for k in range(1, len(parts)):
             key = self.py.resolve(".".join(parts[:k]), rel)

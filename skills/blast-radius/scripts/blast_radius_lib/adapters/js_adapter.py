@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+from ..sanitize import redact
 from ..util import sha256_text
 from .python_ast import sql_tables
 
@@ -324,7 +325,7 @@ def _params_info(tokens):
             required += 1
         first = next((t[1] for t in p if t[0] == "id" and t[1] not in ("public", "private", "protected", "readonly")), None)
         names.append(first or "?")
-    return {"text": _join(tokens), "required": required, "count": len([p for p in parts if p]), "names": names}
+    return {"text": redact(_join(tokens))[0], "required": required, "count": len([p for p in parts if p]), "names": names}
 
 
 def _string_value(tok):

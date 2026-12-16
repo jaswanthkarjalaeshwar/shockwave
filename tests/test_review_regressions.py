@@ -196,3 +196,114 @@ class M3MalformedDiffTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _fake(*parts):
+    return "".join(parts)
+
+
+class H1RedactionTests(unittest.TestCase):
+    """H1: assignment-style secrets, glued tokens and AWS secret keys must not reach reports."""
+
+    def secrets(self):
+        return {
+            "db": _fake("XSup3r", "S3cretValue1"),
+            "aws": _fake("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY"),
+            "ghp": _fake("ghp_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"),
+            "env": _fake("change", "me-env-value"),
+            "spaced": _fake("correct horse ", "battery staple"),
+        }
+
+    def test_unit_shapes(self):
+        from blast_radius_lib.sanitize import redact
+        s = self.secrets()
+        samples = [
+            'DB_PASSWORD = "%s"' % s["db"], "AWS_SECRET_ACCESS_KEY = '%s'" % s["aws"],
+            'API_TOKEN_VALUE = "x" + "token%s"' % s["ghp"], "tokenghp" + s["ghp"][3:],
+            "DB_PASSWORD=%s" % s["env"], "password: %s" % s["env"], "ENV API_TOKEN=%s" % s["env"],
+            '{"client_secret": "%s"}' % s["spaced"], 'password: str = "%s"' % s["db"],
+            "connect(host, password=%s)" % s["db"], "export GITHUB_TOKEN=%s" % s["env"],
+        ]
+        for sample in samples:
+            out, n = redact(sample)
+            self.assertGreater(n, 0, sample)
+            for value in s.values():
+                self.assertNotIn(value, out, sample)
+
+    def test_false_positives_are_left_alone(self):
+        from blast_radius_lib.sanitize import redact
+        for text in ("max_tokens=4096", 'token_type = "bearer"', "def check(password: str) -> bool:",
+                     'password_field = form.get("password")', "risk-assessment-framework-2026-v2-final",
+                     "tokenizer = Tokenizer()", "secret_santa = 12", "password = get_password()", "token = None",
+                     'user.password = request.form["password"]', "TOKEN_TTL_SECONDS: 3600"):
+            self.assertEqual(redact(text)[0], text)
+
+    def test_reports_never_contain_the_values(self):
+        s = self.secrets()
+        settings = ('import os\n\nDB_PASSWORD = "%s"\nAWS_SECRET_ACCESS_KEY = "%s"\nAPI_TOKEN_VALUE = "x" + "token%s"\n'
+                    "\n\ndef dsn():\n    return DB_PASSWORD\n" % (s["db"], s["aws"], s["ghp"]))
+        repo = make_repo({"settings.py": settings.replace("return DB_PASSWORD", "return DB_PASSWORD + '1'"),
+                          "use.py": "from settings import dsn, DB_PASSWORD, AWS_SECRET_ACCESS_KEY, API_TOKEN_VALUE\n\n\n"
+                                    "def run():\n    return dsn() + DB_PASSWORD + AWS_SECRET_ACCESS_KEY + API_TOKEN_VALUE\n",
+                          "config/app.json": '{"db": {"password": "%s"}}' % s["db"]})
+        git_init(repo)
+        write_files(repo, {"settings.py": settings})
+        outputs = []
+        for args in (["analyze", "--repo", repo, "--worktree", "--format", "json"],
+                     ["analyze", "--repo", repo, "--worktree", "--detail", "full"],
+                     ["symbols", "--repo", repo, "--query", "AWS_SECRET_ACCESS_KEY", "--format", "json"],
+                     ["symbols", "--repo", repo, "--query", "API_TOKEN_VALUE", "--format", "json"],
+                     ["graph", "--repo", repo, "--format", "json"]):
+            code, out, _err = run_inproc(args)
+            self.assertEqual(code, 0, args)
+            outputs.append(out)
+        blob = "\n".join(outputs)
+        for value in (s["db"], s["aws"], s["ghp"]):
+            self.assertNotIn(value, blob)
+        self.assertIn("[REDACTED", blob)
+
+
+H2_FX = {
+    "pkg/__init__.py": "from .core import helper\n",
+    "pkg/core.py": "def helper(x):\n    return x\n\n\ndef other(y):\n    return y\n",
+    "pkg/other_user.py": "from pkg.core import other\n\n\ndef use():\n    return other(1)\n",
+    "pkg/sub/__init__.py": "",
+    "pkg/sub/deep.py": "from ..core import other\n\n\ndef deep():\n    return other(2)\n",
+    "app/__init__.py": "",
+    "app/x.py": "import pkg.core\n\n\ndef run():\n    return pkg.core.other(3)\n",
+    "app/y.py": "from pkg.sub.deep import deep\n\n\ndef run():\n    return deep()\n",
+}
+
+
+class H2PackageInitTests(unittest.TestCase):
+    """H2: importers of pkg.* submodules depend on every ancestor __init__.py."""
+
+    def test_dependents_of_package_initializer(self):
+        repo = make_repo(H2_FX)
+        _c, r = analyze(["dependents", "--repo", repo, "--target", "pkg/__init__.py"])
+        self.assertTrue({"pkg/other_user.py", "pkg/sub/deep.py", "app/x.py", "app/y.py", "pkg/core.py"} <= impacted(r),
+                        impacted(r))
+        rules = set()
+        _c, g = analyze(["graph", "--repo", repo])
+        for e in g["graph"]["edges"]:
+            if e["src"] == "file:app/y.py" and e["kind"] == "imports":
+                rules.add((e["dst"], e["provenance"]["rule"]))
+        self.assertIn(("file:pkg/__init__.py", "package_init"), rules)
+        self.assertIn(("file:pkg/sub/__init__.py", "package_init"), rules)
+
+    def test_side_effect_change_in_initializer_reaches_submodule_importers(self):
+        repo = make_repo(H2_FX)
+        git_init(repo)
+        write_files(repo, {"pkg/__init__.py": "from .core import helper\nprint('initialised')\n"})
+        _c, r = analyze(["analyze", "--repo", repo, "--worktree"])
+        self.assertTrue({"pkg/other_user.py", "pkg/sub/deep.py", "app/x.py", "app/y.py"} <= impacted(r), impacted(r))
+
+    def test_removed_name_breaks_initializer_and_every_submodule_importer(self):
+        repo = make_repo(H2_FX)
+        git_init(repo)
+        write_files(repo, {"pkg/core.py": "def other(y):\n    return y\n"})
+        _c, r = analyze(["analyze", "--repo", repo, "--worktree"])
+        modes = {n["node"]: n["mode"] for n in r["impact"]["nodes"]}
+        self.assertEqual(modes.get("file:pkg/__init__.py"), "broken")
+        self.assertEqual(modes.get("file:pkg/other_user.py"), "broken")
+        self.assertEqual(modes.get("file:app/x.py"), "broken")

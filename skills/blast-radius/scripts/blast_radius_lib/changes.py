@@ -306,6 +306,8 @@ def from_files(paths, facts, status="proposed"):
                                    "new": {"start": s["start"], "end": s["end"]}, "exported": bool(s.get("exported"))})
             if not tops or any(m["kind"] == "other" for m in f.get("module_lines", [])):
                 cs.seeds.append(Seed(file_id(rel), "whole", "module_code_in_named_file", rel))
+            elif rel.endswith("__init__.py"):
+                cs.seeds.append(Seed(file_id(rel), "whole", "package_initializer_named", rel))
         else:
             for k in f.get("config_keys", []):
                 cs.seeds.append(Seed(cfg_id(rel, k["key"]), "symbol", "config_key_in_named_file", rel, k.get("line")))

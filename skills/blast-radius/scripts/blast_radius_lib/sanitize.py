@@ -18,21 +18,38 @@ _BIDI = re.compile("[‪-‮⁦-⁩‎‏؜]")
 _ZERO_WIDTH = re.compile("[​-‍⁠﻿᠎]")
 _TAGS = re.compile("[\U000e0000-\U000e007f]")
 
+_NAME = (r"[A-Za-z0-9_\-]*?(?:password|passwd|pwd|passphrase|secret|token|api[_\-]?key|apikey|access[_\-]?key|"
+         r"private[_\-]?key|client[_\-]?secret|credential|auth[_\-]?key|signing[_\-]?key|encryption[_\-]?key|"
+         r"session[_\-]?key)[A-Za-z0-9_\-]*")
+_VALUE_CHARS = r"A-Za-z0-9_\-+/=.:@%!*~^$"
+_NOT_SECRET = {"bearer", "basic", "none", "null", "nil", "true", "false", "string", "str", "required", "optional",
+               "undefined", "secret", "token", "password", "changeme_placeholder", "redacted", "xxx", "***", "..."}
+
 _SECRET_PATTERNS = [
     ("private_key", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)")),
-    ("aws_access_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("github_token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")),
-    ("slack_token", re.compile(r"\bxox[abprso]-[A-Za-z0-9-]{10,}")),
-    ("stripe_key", re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{10,}")),
-    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}")),
-    ("anthropic_key", re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{16,}")),
-    ("openai_key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{20,}")),
-    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
+    ("aws_access_key", re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])")),
+    ("github_token", re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")),
+    ("slack_token", re.compile(r"xox[abprso]-[A-Za-z0-9-]{10,}")),
+    ("stripe_key", re.compile(r"(?:sk|rk)_live_[A-Za-z0-9]{10,}")),
+    ("google_api_key", re.compile(r"AIza[0-9A-Za-z_\-]{30,}")),
+    ("anthropic_key", re.compile(r"sk-ant-[A-Za-z0-9_\-]{16,}")),
+    ("openai_key", re.compile(r"(?<![A-Za-z0-9])sk-(?:proj-)?[A-Za-z0-9_\-]{20,}")),
+    ("jwt", re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
     ("bearer_token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{16,}")),
     ("url_credentials", re.compile(r"(?i)\b([a-z][a-z0-9+.\-]{1,20}://)[^/\s:@'\"]{1,64}:[^/\s@'\"]{1,128}@")),
-    ("assignment", re.compile(
-        r"(?i)\b(password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|client[_\-]?secret|auth[_\-]?token)"
-        r"(\s*[:=]\s*)(['\"])[^'\"\s]{6,}(['\"])")),
+    ("aws_secret_key", re.compile(r"(?i)(aws.{0,30}?(?:secret|private).{0,30}?['\"=:\s])([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])")),
+    # NAME = "value", NAME: 'value', "name": "value", name: str = "value" (value may contain spaces)
+    ("assignment_quoted", re.compile(
+        r"(?i)(?<![A-Za-z0-9])([\"']?" + _NAME + r"[\"']?\s*(?::\s*[A-Za-z_][\w\[\]., ]{0,60}?)?\s*(?:=|:|=>|:=)\s*)"
+        r"([\"'`])((?:(?!\2)[^\n]){1,500})\2")),
+    # .env, YAML and Dockerfile ENV lines: NAME=value / NAME: value (unquoted, to end of line or comment)
+    ("assignment_line", re.compile(
+        r"(?im)^([ \t]*(?:export[ \t]+|ENV[ \t]+|-[ \t]+)?[\"']?" + _NAME + r"[\"']?)([ \t]*=[ \t]*|:[ \t]+)"
+        r"(?![\d.]+[ \t]*(?:#|$))(?![\[{(\"'])([^\s#(\[\"'][^#\n(\[\"']*?)[ \t]*(?=#|$)")),
+    # keyword arguments and inline pairs with a digit or symbol in the value: f(password=hunter2)
+    ("assignment_kwarg", re.compile(
+        r"(?i)((?:^|[(,\s;])" + _NAME + r")(=)(?![\d.]+(?:[,)\s;]|$))([" + _VALUE_CHARS + r"]*[\d+/=@%!*~^$][" +
+        _VALUE_CHARS + r"]*)(?=[,)\s;]|$)")),
 ]
 
 # Instruction-like content aimed at an agent. Multilingual, heuristic, bounded patterns.
@@ -88,16 +105,37 @@ def hidden_kinds(text: str):
     return kinds
 
 
+def _keep(value):
+    return value.strip().lower() in _NOT_SECRET or not value.strip()
+
+
 def redact(text: str):
     """Redact secret-like values. Returns (text, number_of_redactions)."""
     count = 0
     for name, pattern in _SECRET_PATTERNS:
-        if name == "assignment":
-            text, n = pattern.subn(lambda m: m.group(1) + m.group(2) + m.group(3) + "[REDACTED]" + m.group(4), text)
+        if name == "assignment_quoted":
+            def repl(m):
+                if _keep(m.group(3)):
+                    return m.group(0)
+                return m.group(1) + m.group(2) + "[REDACTED]" + m.group(2)
+        elif name == "assignment_line":
+            def repl(m):
+                if _keep(m.group(3)):
+                    return m.group(0)
+                return m.group(1) + m.group(2) + "[REDACTED]"
+        elif name == "assignment_kwarg":
+            def repl(m):
+                return m.group(1) + m.group(2) + "[REDACTED]"
         elif name == "url_credentials":
-            text, n = pattern.subn(lambda m: m.group(1) + "[REDACTED]@", text)
+            def repl(m):
+                return m.group(1) + "[REDACTED]@"
+        elif name == "aws_secret_key":
+            def repl(m):
+                return m.group(1) + "[REDACTED:aws_secret_key]"
         else:
-            text, n = pattern.subn("[REDACTED:" + name + "]", text)
+            def repl(m, _name=name):
+                return "[REDACTED:" + _name + "]"
+        text, n = pattern.subn(repl, text)
         count += n
     return text, count
 
