@@ -11,6 +11,7 @@ working tree are refused unless ``--trust-repo-config`` is given.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -53,6 +54,13 @@ class GitError(Exception):
     pass
 
 
+def blob_id(data: bytes, hex_len: int) -> str:
+    """git's object id for a blob with this content (SHA-1 or SHA-256 repositories)."""
+    header = b"blob %d\x00" % len(data)
+    digest = hashlib.sha256 if hex_len == 64 else hashlib.sha1
+    return digest(header + data).hexdigest()
+
+
 def git_available() -> bool:
     return shutil.which("git") is not None
 
@@ -93,7 +101,8 @@ class Git:
         self.prefix = ""         # root relative to toplevel ("" or "sub/dir/")
         self.events = []         # security events (dicts without ids)
         self.notes = []
-        self.worktree_blocked = None  # reason string when worktree comparisons are refused
+        self.redirect_blocked = None  # reason string when the git directory is redirected outside the repository
+        self.filter_names = []       # repository-scope filter drivers (reported, never run)
         self.blocked = None       # reason string when all git operations are refused
         self.shallow = False
         self.head = None
@@ -172,9 +181,10 @@ class Git:
         if not (git_n.startswith(top_n.rstrip("\\/") + os.sep)):
             parts = to_posix(git_dir).split("/")
             if "worktrees" not in parts and "modules" not in parts:
-                self.events.append({"kind": "git_dir_redirect", "action": "flagged",
-                                    "detail": "the git directory lies outside the work tree and is not a linked worktree or submodule"})
-                self.worktree_blocked = "git directory redirected outside the repository"
+                self.events.append({"kind": "git_dir_redirect", "action": "blocked",
+                                    "detail": "the git directory lies outside the work tree and is not a linked worktree "
+                                              "or submodule; git selectors refused unless --trust-repo-config"})
+                self.redirect_blocked = "the git directory is redirected outside the repository"
         self._inspect_config(git_dir)
         try:
             head = self.run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], ok_codes=(0, 1))
@@ -195,7 +205,7 @@ class Git:
                 origin = fields[i + 1].decode("utf-8", "replace")
                 kv = fields[i + 2].decode("utf-8", "replace")
                 key, _, value = kv.partition("\n")
-                entries.append((scope, origin, key.lower(), value))
+                entries.append((scope, origin, key, value))
                 i += 3
         except GitError:
             try:
@@ -205,79 +215,42 @@ class Git:
                     origin = fields[i].decode("utf-8", "replace")
                     key, _, value = fields[i + 1].decode("utf-8", "replace").partition("\n")
                     scope = "local" if ".git/config" in origin.replace("\\", "/") else "global"
-                    entries.append((scope, origin, key.lower(), value))
+                    entries.append((scope, origin, key, value))
             except GitError as exc:
                 self.notes.append("could not read git configuration: %s" % exc)
                 return
-        repo_filters = set()
-        for scope, origin, key, _value in entries:
-            reason = _DANGEROUS_EXACT.get(key)
+        filters = set()
+        for scope, _origin, key, _value in entries:
+            low = key.lower()
+            reason = _DANGEROUS_EXACT.get(low)
             if reason is None:
                 for pattern, why in _DANGEROUS_PATTERNS:
-                    if pattern.match(key):
+                    if pattern.match(low):
                         reason = why
                         break
-            if reason is None:
+            if reason is None or scope not in ("local", "worktree"):
                 continue
-            if scope not in ("local", "worktree"):
-                continue
-            if key.startswith("filter."):
-                repo_filters.add(key.split(".")[1])
+            if low.startswith("filter."):
+                filters.add(key[len("filter."):key.rfind(".")])
                 continue
             action = "neutralized"
-            if key == "core.worktree":
+            detail = "repository-scope config key %s (%s); overridden on every git call or never invoked" % (key, reason)
+            if low == "core.worktree":
                 action = "blocked"
                 self.blocked = "repository config sets core.worktree"
-            elif key == "core.attributesfile":
+                detail = "repository-scope config key %s redirects the work tree; git selectors refused" % key
+            elif low == "core.attributesfile":
                 action = "flagged"
-                self.worktree_blocked = self.worktree_blocked or "repository config sets core.attributesFile"
-            self.events.append({"kind": "dangerous_git_config", "action": action,
-                                "detail": "repository-scope config key %s (%s)" % (key, reason)})
-        if repo_filters:
-            referenced = self._attributes_reference(git_dir, repo_filters)
-            for name in sorted(repo_filters):
-                if name in referenced:
-                    self.worktree_blocked = self.worktree_blocked or (
-                        "repository-scope filter driver '%s' is referenced by .gitattributes" % name)
-                    self.events.append({"kind": "dangerous_git_config", "action": "blocked",
-                                        "detail": "filter driver '%s' defined in repository config and referenced by "
-                                                  "attributes; working-tree comparisons refused" % name})
-                else:
-                    self.events.append({"kind": "dangerous_git_config", "action": "neutralized",
-                                        "detail": "filter driver '%s' defined in repository config but not referenced "
-                                                  "by attributes" % name})
-
-    def _attributes_reference(self, git_dir, names):
-        found = set()
-        texts = []
-        try:
-            res = self.run(["ls-files", "-z", "--", ".gitattributes", ":(glob)**/.gitattributes"])
-            for raw in res.stdout.split(b"\x00"):
-                rel = raw.decode("utf-8", "replace")
-                if not rel:
-                    continue
-                path = os.path.join(self.top, *rel.split("/"))
-                try:
-                    if os.path.islink(path) or os.path.getsize(path) > 1 << 20:
-                        continue
-                    with open(path, "rb") as fh:
-                        texts.append(fh.read(1 << 20).decode("utf-8", "replace"))
-                except OSError:
-                    continue
-        except GitError:
-            pass
-        info = os.path.join(git_dir, "info", "attributes")
-        try:
-            if os.path.isfile(info) and not os.path.islink(info):
-                with open(info, "rb") as fh:
-                    texts.append(fh.read(1 << 20).decode("utf-8", "replace"))
-        except OSError:
-            pass
-        for text in texts:
-            for m in re.finditer(r"(?:^|\s)filter=([^\s]+)", text):
-                if m.group(1) in names:
-                    found.add(m.group(1))
-        return found
+                detail = ("repository-scope config key %s adds attribute rules; BlastRadius never runs filter drivers, "
+                          "so attributes cannot trigger execution" % key)
+            self.events.append({"kind": "dangerous_git_config", "action": action, "detail": detail})
+        for name in sorted(filters):
+            self.filter_names.append(name)
+            self.events.append({"kind": "dangerous_git_config", "action": "flagged",
+                                "detail": "repository-scope filter driver '%s' is configured. BlastRadius never runs filter "
+                                          "drivers: working-tree changes are computed in Python from raw index or HEAD "
+                                          "blobs and files read directly, and no git command reads working-tree "
+                                          "content" % name})
 
     # ------------------------------------------------------------------ queries
     def to_root_rel(self, top_rel: str):
@@ -386,6 +359,23 @@ class Git:
             if rel is None:
                 continue
             out.append((rel, parts[1].decode("ascii"), -1))
+        return out
+
+    def check_attr(self, rels, attrs=("filter",)):
+        """Attribute values for root-relative paths. Reads attributes only; runs no filter."""
+        out = {}
+        names = [self.to_top_rel(r) for r in rels if "\x00" not in r]
+        if not names:
+            return out
+        payload = b"\x00".join(n.encode("utf-8", "surrogateescape") for n in names) + b"\x00"
+        res = self.run(["check-attr", "-z", "--stdin"] + list(attrs), input_bytes=payload)
+        fields = res.stdout.split(b"\x00")
+        for i in range(0, len(fields) - 2, 3):
+            path = self.to_root_rel(fields[i].decode("utf-8", "surrogateescape"))
+            attr = fields[i + 1].decode("utf-8", "replace")
+            value = fields[i + 2].decode("utf-8", "replace")
+            if path is not None and value not in ("unspecified", "unset"):
+                out.setdefault(path, {})[attr] = value
         return out
 
     def read_objects(self, object_names, max_bytes_each: int, max_total: int):

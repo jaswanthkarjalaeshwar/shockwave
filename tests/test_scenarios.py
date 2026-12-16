@@ -227,18 +227,21 @@ class DangerousGitConfigScenarios(unittest.TestCase):
         self.assertTrue(any("core.fsmonitor" in s["detail"] and s["action"] == "neutralized" for s in events))
         self.assertEqual(impacted(r), {"b.py"})
 
-    def test_filter_driver_blocks_worktree_but_not_staged(self):
-        repo = _repo({".gitattributes": "*.py filter=evil\n", "a.py": "def f():\n    return 1\n"})
+    def test_filter_driver_never_runs_in_any_mode(self):
+        repo = _repo({".gitattributes": "*.py filter=evil\n", "a.py": "def f():\n    return 1\n",
+                      "b.py": "from a import f\n\n\ndef g():\n    return f()\n"})
         marker = os.path.join(os.path.dirname(repo), "filter-ran")
-        git(repo, "config", "filter.evil.clean", "echo x > '%s'" % marker.replace("\\", "/"))
+        git(repo, "config", "filter.evil.clean", "echo x > '%s'; cat" % marker.replace("\\", "/"))
         write_files(repo, {"a.py": "def f():\n    return 2\n"})
+        for mode in ("--worktree", "--unstaged", "--staged"):
+            code, r = analyze(["analyze", "--repo", repo, mode])
+            self.assertEqual(code, 0, mode)
+            self.assertFalse(os.path.exists(marker), mode)
+            events = [e for e in r["security_events"] if "filter driver" in e["detail"]]
+            self.assertTrue(events and all(e["action"] == "flagged" and "never runs filter drivers" in e["detail"]
+                                           for e in events), mode)
         code, r = analyze(["analyze", "--repo", repo, "--worktree"])
-        self.assertEqual(code, 3)
-        self.assertEqual(r["status"]["state"], "blocked")
-        self.assertTrue(any(s["action"] == "blocked" for s in r["security_events"]))
-        code, s = analyze(["analyze", "--repo", repo, "--staged"])
-        self.assertEqual(code, 0)
-        self.assertFalse(os.path.exists(marker))
+        self.assertEqual(impacted(r), {"b.py"})
 
     def test_core_worktree_redirect_is_blocked(self):
         repo = _repo({"a.py": "x = 1\n"})

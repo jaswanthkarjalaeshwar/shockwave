@@ -39,6 +39,7 @@ class FileDiff:
         self.binary = False
         self.hunks = []
         self.header_line = 0
+        self.malformed = False
 
     @property
     def path(self):
@@ -195,7 +196,10 @@ def parse_unified_diff(text: str, max_files: int = 20000, max_lines: int = 2_000
             if tag == "\\":
                 i += 1
                 continue
-            problems.append(("malformed_hunk", "hunk ended early near diff line %d" % (i + 1)))
+            problems.append(("malformed_hunk", "hunk ended early near diff line %d (header counts do not match "
+                                                 "its lines)" % (i + 1)))
+            if cur is not None:
+                cur.malformed = True
             hunk = None
             old_rem = new_rem = 0
             continue
@@ -289,7 +293,12 @@ def parse_unified_diff(text: str, max_files: int = 20000, max_lines: int = 2_000
             elif line.startswith("Binary files ") or line.startswith("GIT binary patch"):
                 cur.binary = True
         i += 1
+    if hunk is not None and (old_rem > 0 or new_rem > 0) and cur is not None:
+        cur.malformed = True
+        problems.append(("malformed_hunk", "input ended inside a hunk (%d old and %d new lines missing)" % (old_rem, new_rem)))
     finish()
+    if not files and text.strip():
+        problems.append(("not_a_diff", "input contains no unified diff file headers or hunks"))
 
     safe = []
     for fd in files:
@@ -316,48 +325,109 @@ class ApplyError(Exception):
     pass
 
 
-def _split_keep(text: str):
-    crlf = "\r\n" in text
-    trailing_nl = text.endswith("\n")
-    lines = text.split("\n")
-    if trailing_nl:
-        lines = lines[:-1]
-    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in lines]
-    return lines, crlf, trailing_nl
+def split_lines(text: str):
+    lines = text.replace("\r\n", "\n").split("\n") if text else []
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
 
 
-def apply_hunks(text: str, fd: FileDiff, reverse: bool = False, fuzz: int = 3) -> str:
-    """Apply (or reverse-apply) a file's hunks to text in memory. Raises ApplyError on mismatch."""
+def _context_counts(h):
+    lead = 0
+    for t, _ in h.lines:
+        if t != " ":
+            break
+        lead += 1
+    trail = 0
+    for t, _ in reversed(h.lines):
+        if t != " ":
+            break
+        trail += 1
+    return lead, trail
+
+
+def _anchored(h, pos, length, total):
+    """Hunks with less context on one side sit at the start or end of the file (as diff generates them)."""
+    lead, trail = _context_counts(h)
+    if lead == trail:
+        return True
+    if trail < lead and pos + length != total:
+        return False
+    if lead < trail and pos != 0:
+        return False
+    return True
+
+
+def side_matches(lines, h, side):
+    """True/False when the hunk's old or new side is (not) at its stated position; None if that side is empty."""
+    keep = " -" if side == "old" else " +"
+    pre = [s for t, s in h.lines if t in keep]
+    if not pre:
+        return None
+    pos = (h.old_start if side == "old" else h.new_start) - 1
+    if pos < 0 or pos + len(pre) > len(lines):
+        return False
+    if [x.rstrip("\r") for x in lines[pos:pos + len(pre)]] != [x.rstrip("\r") for x in pre]:
+        return False
+    return _anchored(h, pos, len(pre), len(lines))
+
+
+def verify_modified(fd, text):
+    """Classify a modified file against current text: applied, proposed, ambiguous or mismatch.
+
+    A side counts as evidence only when it is non-empty; matching is exact (no fuzz) and anchored.
+    """
+    lines = split_lines(text)
+    a_ok = a_fail = p_ok = p_fail = 0
+    for h in fd.hunks:
+        r = side_matches(lines, h, "new")
+        if r is True:
+            a_ok += 1
+        elif r is False:
+            a_fail += 1
+        r = side_matches(lines, h, "old")
+        if r is True:
+            p_ok += 1
+        elif r is False:
+            p_fail += 1
+    applied = a_fail == 0 and (a_ok > 0 or p_fail > 0)
+    proposed = p_fail == 0 and (p_ok > 0 or a_fail > 0)
+    if applied and proposed:
+        return "ambiguous"
+    if applied:
+        return "applied"
+    if proposed:
+        return "proposed"
+    return "mismatch"
+
+
+def apply_hunks(text: str, fd: FileDiff, reverse: bool = False) -> str:
+    """Apply (or reverse-apply) a file's hunks exactly at their stated positions, with git-style anchoring.
+
+    Raises ApplyError when any hunk does not match. Nothing is written to disk.
+    """
     if fd.binary:
         raise ApplyError("binary diff")
-    lines, crlf, trailing_nl = _split_keep(text) if text else ([], False, True)
+    crlf = "\r\n" in (text or "")
+    lines = split_lines(text or "")
     offset = 0
     for h in fd.hunks:
         if reverse:
             before = [s for t, s in h.lines if t in " +"]
             after = [s for t, s in h.lines if t in " -"]
-            start = h.new_start
-            length = h.new_len
+            start, length = h.new_start, h.new_len
         else:
             before = [s for t, s in h.lines if t in " -"]
             after = [s for t, s in h.lines if t in " +"]
-            start = h.old_start
-            length = h.old_len
+            start, length = h.old_start, h.old_len
         pos = (start - 1 if length > 0 else start) + offset
-        candidates = [pos] + [pos + d for k in range(1, fuzz + 1) for d in (-k, k)]
-        placed = None
-        for cand in candidates:
-            if cand < 0 or cand + len(before) > len(lines):
-                continue
-            if [ln.rstrip("\r") for ln in lines[cand:cand + len(before)]] == [b.rstrip("\r") for b in before]:
-                placed = cand
-                break
-        if placed is None:
+        if pos < 0 or pos + len(before) > len(lines):
+            raise ApplyError("hunk at line %d is outside the file" % start)
+        if [x.rstrip("\r") for x in lines[pos:pos + len(before)]] != [b.rstrip("\r") for b in before]:
             raise ApplyError("hunk at line %d does not match" % start)
-        lines[placed:placed + len(before)] = after
-        offset += (placed - pos) + (len(after) - len(before))
+        if before and not _anchored(h, pos, len(before), len(lines)):
+            raise ApplyError("hunk at line %d is not anchored where its context requires" % start)
+        lines[pos:pos + len(before)] = after
+        offset += len(after) - len(before)
     eol = "\r\n" if crlf else "\n"
-    out = eol.join(lines)
-    if lines and trailing_nl:
-        out += eol
-    return out
+    return eol.join(lines) + (eol if lines else "")

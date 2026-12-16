@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import re
@@ -9,7 +10,7 @@ import sys
 import tempfile
 
 from . import __version__, changes as chg
-from .diffparse import ApplyError, FileDiff, apply_hunks, parse_unified_diff
+from .diffparse import ApplyError, apply_hunks, parse_unified_diff, split_lines, verify_modified
 from .fsguard import RepoRoot
 from .gitio import Git, GitError, git_available
 from .graph import file_id
@@ -148,93 +149,96 @@ def _symbol_arg(root, raw):
     return rel, name
 
 
-def _untracked_diffs(rels):
-    out = []
-    for rel in rels:
-        fd = FileDiff()
-        fd.status = "added"
-        fd.new_path = rel
-        fd.old_path = None
-        out.append(fd)
-    return out
+def _detect_and_overlay(filediffs, current, root, forced, rep):
+    """diff-file mode: verify per file whether the diff is already applied, then rebuild the other state in memory.
 
-
-def _detect_and_overlay(filediffs, current, root, forced):
-    """For diff-file mode: decide whether the diff is applied and build old/new snapshots in memory."""
-    votes = {"implemented": 0, "proposed": 0}
-    mismatched = []
-    old_over, new_over = {}, {}
+    Matching is exact and anchored (no fuzz); empty hunk sides are not evidence. An explicit --change-status wins,
+    but contradictions are reported. Files that match neither way are excluded and make the run partial.
+    """
     cache = {}
 
     def content(rel):
         if rel not in cache:
             data, _ = root.safe_read(rel, 8 << 20)
-            cache[rel] = data
+            cache[rel] = decode_text(data) if data is not None else None
         return cache[rel]
 
+    old_over, new_over = {}, {}
+    skipped = []
+    counts = {"applied": 0, "proposed": 0}
+    want = {"implemented": "applied", "proposed": "proposed"}.get(forced)
     for fd in filediffs:
+        key = fd.new_path or fd.old_path
+        if fd.malformed:
+            skipped.append((key, "malformed hunk"))
+            continue
         if fd.binary:
-            continue
-        if fd.status == "added":
-            exists = content(fd.new_path) is not None
-            votes["implemented" if exists else "proposed"] += 1
-            body = "\n".join(s for h in fd.hunks for t, s in h.lines if t == "+") + "\n"
-            new_over[fd.new_path] = body.encode("utf-8")
-            old_over[fd.new_path] = None
-            continue
-        if fd.status == "deleted":
-            exists = content(fd.old_path) is not None
-            votes["proposed" if exists else "implemented"] += 1
-            body = "\n".join(s for h in fd.hunks for t, s in h.lines if t == "-") + "\n"
-            old_over[fd.old_path] = body.encode("utf-8")
-            new_over[fd.old_path] = None
+            skipped.append((key, "binary change cannot be verified"))
             continue
         cur_new = content(fd.new_path) if fd.new_path else None
         cur_old = content(fd.old_path) if fd.old_path else None
-        done = False
-        if forced in (None, "implemented") and cur_new is not None:
-            try:
-                old_text = apply_hunks(decode_text(cur_new), fd, reverse=True)
-                votes["implemented"] += 1
-                old_over[fd.old_path] = old_text.encode("utf-8")
-                if fd.old_path != fd.new_path:
+        plus = [x for h in fd.hunks for t, x in h.lines if t == "+"]
+        minus = [x for h in fd.hunks for t, x in h.lines if t == "-"]
+        if fd.status == "added":
+            verdict = "proposed" if cur_new is None else ("applied" if split_lines(cur_new) == plus else "mismatch")
+        elif fd.status == "deleted":
+            verdict = "applied" if cur_old is None else ("proposed" if (not fd.hunks or split_lines(cur_old) == minus)
+                                                         else "mismatch")
+        elif fd.old_path != fd.new_path:
+            if cur_new is not None and (cur_old is None or fd.status == "copied"):
+                verdict = "applied" if (not fd.hunks or verify_modified(fd, cur_new) == "applied") else "mismatch"
+            elif cur_old is not None and cur_new is None:
+                verdict = "proposed" if (not fd.hunks or verify_modified(fd, cur_old) == "proposed") else "mismatch"
+            else:
+                verdict = "ambiguous" if (cur_old is not None and cur_new is not None) else "mismatch"
+        else:
+            verdict = verify_modified(fd, cur_new) if cur_new is not None else "mismatch"
+        if want and verdict in ("applied", "proposed") and verdict != want:
+            rep.warn("change_status_contradiction", "%s looks %s but --change-status %s was given" % (
+                key, "already applied" if verdict == "applied" else "not applied", forced))
+        direction = want or verdict
+        if direction not in ("applied", "proposed"):
+            skipped.append((key, "diff is %s against the working tree" % ("ambiguous" if verdict == "ambiguous"
+                                                                            else "not matching")))
+            continue
+        try:
+            if direction == "applied":
+                if fd.status == "added":
                     old_over[fd.new_path] = None
-                done = True
-            except ApplyError:
-                pass
-        if not done and forced in (None, "proposed") and cur_old is not None:
-            try:
-                new_text = apply_hunks(decode_text(cur_old), fd, reverse=False)
-                votes["proposed"] += 1
-                new_over[fd.new_path] = new_text.encode("utf-8")
-                if fd.old_path != fd.new_path:
+                elif fd.status == "deleted":
+                    old_over[fd.old_path] = ("\n".join(minus) + "\n").encode("utf-8")
+                else:
+                    base = cur_new if cur_new is not None else ""
+                    old_over[fd.old_path] = apply_hunks(base, fd, reverse=True).encode("utf-8")
+                    if fd.old_path != fd.new_path and fd.status != "copied":
+                        old_over[fd.new_path] = None
+            else:
+                if fd.status == "added":
+                    new_over[fd.new_path] = ("\n".join(plus) + "\n").encode("utf-8")
+                elif fd.status == "deleted":
                     new_over[fd.old_path] = None
-                done = True
-            except ApplyError:
-                pass
-        if not done:
-            mismatched.append(fd.new_path or fd.old_path)
+                else:
+                    base = cur_old if cur_old is not None else ""
+                    new_over[fd.new_path] = apply_hunks(base, fd, reverse=False).encode("utf-8")
+                    if fd.old_path != fd.new_path and fd.status != "copied":
+                        new_over[fd.old_path] = None
+        except ApplyError as exc:
+            skipped.append((key, "cannot apply %s: %s" % ("in reverse" if direction == "applied" else "forward", exc)))
+            continue
+        counts[direction] += 1
     if forced:
-        status = forced
-        basis = "set by --change-status"
-    elif votes["implemented"] and not votes["proposed"]:
-        status, basis = "implemented", "the diff reverse-applies to the working tree (already applied)"
-    elif votes["proposed"] and not votes["implemented"]:
-        status, basis = "proposed", "the diff applies forward to the working tree (not yet applied)"
+        status, basis = forced, "set by --change-status (%d file(s) verified applied, %d not applied)" % (
+            counts["applied"], counts["proposed"])
+    elif counts["applied"] and not counts["proposed"]:
+        status, basis = "implemented", "every verifiable file already contains the diff's new side (applied)"
+    elif counts["proposed"] and not counts["applied"]:
+        status, basis = "proposed", "every verifiable file still contains the diff's old side (not applied)"
     else:
         status = "unknown"
-        basis = "the diff matches the working tree in neither or both directions (%d applied, %d not applied)" % (
-            votes["implemented"], votes["proposed"])
-    if status == "implemented":
-        new_snap = current
-        old_snap = OverlaySnapshot(current, {k: v for k, v in old_over.items()}, "before (reconstructed from diff)")
-    elif status == "proposed":
-        old_snap = current
-        new_snap = OverlaySnapshot(current, {k: v for k, v in new_over.items()}, "after (diff applied in memory)")
-    else:
-        new_snap = current
-        old_snap = OverlaySnapshot(current, {k: v for k, v in old_over.items()}, "before (partially reconstructed)")
-    return status, basis, old_snap, new_snap, mismatched
+        basis = "%d file(s) verified applied and %d not applied; mixed or unverifiable" % (counts["applied"], counts["proposed"])
+    old_snap = OverlaySnapshot(current, old_over, "before (reconstructed from the diff)")
+    new_snap = OverlaySnapshot(current, new_over, "after (diff applied in memory)")
+    return status, basis, old_snap, new_snap, skipped
 
 
 def _export_names_fn(new_facts, old_facts):
@@ -279,6 +283,15 @@ def _chain(report, graph, trav, nid):
 # =============================================================================== analyze
 
 def run_analyze(args, command="analyze"):
+    holder = {}
+    try:
+        return _run_analyze(args, command, holder)
+    finally:
+        if holder.get("git") is not None:
+            holder["git"].close()
+
+
+def _run_analyze(args, command, holder):
     rep = Report(command, getattr(args, "deterministic", False))
     budgets = Budgets(args.max_files, args.max_file_bytes, args.max_total_bytes, args.timeout)
     selector = _selector(args)
@@ -308,6 +321,7 @@ def run_analyze(args, command="analyze"):
                 rep.blocked("git is not available; use --files, --symbol, --diff-file or --proposal-file")
                 return _blocked_result(rep, caps, selector, root)
             git = Git(root, timeout=min(args.timeout, 300))
+            holder["git"] = git
             ok = git.preflight()
             for ev in git.events:
                 rep.security_event(ev["kind"], ev["detail"], ev["action"])
@@ -316,30 +330,34 @@ def run_analyze(args, command="analyze"):
             if not ok:
                 rep.blocked(git.blocked or "git preflight failed")
                 return _blocked_result(rep, caps, selector, root)
-            if selector in ("unstaged", "worktree") and git.worktree_blocked:
+            if git.redirect_blocked:
                 if not args.trust_repo_config:
-                    rep.blocked("working-tree comparison refused: %s. Commit-to-commit (--base/--head) and --staged are "
-                                "unaffected; pass --trust-repo-config only if you trust this repository's configuration"
-                                % git.worktree_blocked)
+                    rep.blocked("%s; pass --trust-repo-config only if you trust this repository layout"
+                                % git.redirect_blocked)
                     return _blocked_result(rep, caps, selector, root)
-                rep.security_event("repo_config_trusted_by_user", "working-tree comparison allowed by --trust-repo-config "
-                                   "despite: %s" % git.worktree_blocked, "allowed")
+                rep.security_event("repo_config_trusted_by_user", "git directory redirect accepted because "
+                                   "--trust-repo-config was given", "allowed")
+            elif args.trust_repo_config:
+                rep.warn("trust_repo_config_unused", "--trust-repo-config had no effect: nothing in this repository needed "
+                                                     "it, and filter drivers are never run")
             listing = git.listed_files()
+            text = None
             if selector == "staged":
                 text = git.diff("staged")
                 old_snap = GitSnapshot(git, git.head, excludes, "HEAD") if git.head else EmptySnapshot("empty")
                 new_snap = GitSnapshot(git, None, excludes, "index")
-            elif selector == "unstaged":
-                text = git.diff("unstaged")
-                old_snap = GitSnapshot(git, None, excludes, "index")
-                new_snap = FsSnapshot(root, listing, excludes, label="working tree")
-            elif selector == "worktree":
-                if git.head:
-                    text = git.diff("worktree")
-                    old_snap = GitSnapshot(git, git.head, excludes, "HEAD")
+            elif selector in ("unstaged", "worktree"):
+                from .wtdiff import compute as worktree_changes
+                filediffs, wt_info = worktree_changes(git, root, selector, excludes, budgets.max_file_bytes,
+                                                      budgets.max_total_bytes)
+                for note in wt_info["notes"]:
+                    rep.limitations.append(note)
+                for reason in wt_info["partial"]:
+                    rep.partial(reason)
+                if selector == "worktree":
+                    old_snap = GitSnapshot(git, git.head, excludes, "HEAD") if git.head else EmptySnapshot("empty")
                 else:
-                    text = git.diff("staged") + git.diff("unstaged")
-                    old_snap = EmptySnapshot("empty")
+                    old_snap = GitSnapshot(git, None, excludes, "index")
                 new_snap = FsSnapshot(root, listing, excludes, label="working tree")
             else:
                 base_sha = git.resolve_commit(args.base)
@@ -366,19 +384,21 @@ def run_analyze(args, command="analyze"):
                 new_snap = GitSnapshot(git, head_sha, excludes, "head " + head_sha[:12])
             if git.shallow:
                 rep.limitations.append("shallow clone: history beyond the available commits is unknown")
-            diff_text = decode_text(text)
-            diff_sha = sha256_bytes(text)
-            filediffs, problems = parse_unified_diff(diff_text)
-            if git.prefix:
-                for fd in filediffs:
-                    if fd.old_path:
-                        fd.old_path = git.to_root_rel(fd.old_path)
-                    if fd.new_path:
-                        fd.new_path = git.to_root_rel(fd.new_path)
-                filediffs = [fd for fd in filediffs if fd.old_path or fd.new_path]
-            if selector == "worktree":
-                known = {fd.new_path for fd in filediffs}
-                filediffs += _untracked_diffs([r for r in git.untracked() if r not in known])
+            if text is not None:
+                diff_sha = sha256_bytes(text)
+                filediffs, problems = parse_unified_diff(decode_text(text))
+                if git.prefix:
+                    for fd in filediffs:
+                        if fd.old_path:
+                            fd.old_path = git.to_root_rel(fd.old_path)
+                        if fd.new_path:
+                            fd.new_path = git.to_root_rel(fd.new_path)
+                    filediffs = [fd for fd in filediffs if fd.old_path or fd.new_path]
+            else:
+                canon = json.dumps([[fd.old_path, fd.new_path, fd.status, fd.binary,
+                                     [[h.old_start, h.old_len, h.new_start, h.new_len, h.lines] for h in fd.hunks]]
+                                    for fd in filediffs], ensure_ascii=True)
+                diff_sha = sha256_bytes(canon.encode("ascii"))
             status = status or "implemented"
             basis = basis or {"staged": "staged changes (index versus HEAD)", "unstaged": "unstaged changes (working tree versus index)",
                               "worktree": "working tree including untracked files versus HEAD",
@@ -391,13 +411,28 @@ def run_analyze(args, command="analyze"):
             filediffs, problems = parse_unified_diff(decode_text(data))
             rep.inputs.append({"id": stable_id("I", "diff", diff_sha), "kind": "diff_file",
                                "ref": os.path.basename(args.diff_file), "sha256": diff_sha, "provenance": "user-supplied file"})
+            if any(k == "not_a_diff" for k, _ in problems):
+                rep.failed("input is not a unified diff (no file headers or hunks found)")
+                return _blocked_result(rep, caps, selector, root, failed=True)
+            if not filediffs and not problems:
+                rep.warn("empty_diff", "the diff file contains no changes")
+            malformed = sorted(fd.new_path or fd.old_path for fd in filediffs if fd.malformed)
+            if malformed:
+                rep.partial("%d file(s) in the diff have hunks whose line counts do not match their headers" % len(malformed))
+                rep.warn("diff_malformed", "malformed hunks in: " + ", ".join(malformed[:10]))
             if root is None:
-                return _restricted_result(rep, caps, filediffs, problems, args)
+                return _restricted_result(rep, caps, [fd for fd in filediffs if not fd.malformed], problems, args)
             current = _current_snapshot(root, excludes, rep)
-            status, basis, old_snap, new_snap, mismatched = _detect_and_overlay(filediffs, current, root, getattr(args, "change_status", None))
-            if mismatched:
-                rep.partial("%d file(s) in the diff do not match the working tree in either direction" % len(mismatched))
-                rep.warn("diff_mismatch", "diff hunks did not apply to: " + ", ".join(sorted(mismatched)[:10]))
+            status, basis, old_snap, new_snap, skipped = _detect_and_overlay(filediffs, current, root,
+                                                                            getattr(args, "change_status", None), rep)
+            skipped_paths = {k for k, _r in skipped}
+            filediffs = [fd for fd in filediffs if (fd.new_path or fd.old_path) not in skipped_paths]
+            unverified = [(k, r) for k, r in skipped if r != "malformed hunk"]
+            if unverified:
+                rep.partial("%d file(s) in the diff could not be matched to the working tree and were excluded" % len(unverified))
+                rep.warn("diff_mismatch", "; ".join("%s: %s" % (k, r) for k, r in unverified[:10]))
+            if status == "unknown":
+                rep.partial("change status could not be verified (%s); pass --change-status to state it" % basis)
         else:
             new_snap = _current_snapshot(root, excludes, rep)
             status = status or "proposed"

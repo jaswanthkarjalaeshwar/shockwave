@@ -48,6 +48,7 @@ def run_compare(args):
             setattr(sub, attr, None)
         sub.diff_file = path
         sub.fail_on = None
+        sub.change_status = getattr(args, "change_status", None) or "proposed"
         result = run_analyze(sub, command="compare-options:" + name)
         r = result.report
         sub_reports.append((name, r))
