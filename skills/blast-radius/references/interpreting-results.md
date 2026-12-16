@@ -53,6 +53,15 @@ or renamed files become ghost nodes so that code still referring to them is repo
 - Tests listed under `associated` are linked statically. A link is not proof the test exercises
   the changed behaviour or asserts the right outcome.
 
+## Contract drift and sequencing
+
+`contracts` lists interface changes with `compatibility` (breaking, potentially_breaking,
+compatible, informational) and `support`: `supported` items come from parsed structure (Python
+signatures, fields, decorators, `__all__`, parsed config keys); `heuristic` items come from
+tokens or regular expressions (JS/TS parameters and interface fields, SQL DDL, event naming).
+`sequencing` suggests an order of work (compatibility-first, expand/contract, dual-read,
+feature flag, provider-first, rollback). Both are advisory; nothing is applied automatically.
+
 ## Proposal mode
 
 `--proposal-file` tokenizes the text and matches exact paths, `path::name` targets, symbol

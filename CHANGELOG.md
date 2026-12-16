@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Commands: `capabilities`, `analyze`, `dependents`, `symbols`, `graph`.
+- Commands: `capabilities`, `analyze`, `dependents`, `symbols`, `graph`, `compare-options`.
 - Change selectors: `--staged`, `--unstaged`, `--worktree` (with untracked files),
   `--base/--head` with `--merge-base`, `--diff-file` (applied or not detected, in-memory
   reconstruction of the other state), `--files`, `--symbol` (`--symbol-change`),
@@ -25,5 +25,12 @@ All notable changes to this project are documented here. The format follows
   schema with a stdlib validator, Markdown and JSON output, opt-in content-addressed cache.
 - Hardened git wrapper with configuration preflight; filesystem boundary enforcement;
   excerpt sanitization, secret redaction and instruction-like text flagging.
+- Contract drift (`contracts`): Python signatures, fields and auth decorators (supported); JS/TS
+  parameters, exports and interface fields, SQL and Prisma schema, event payloads (heuristic);
+  routes, configuration keys, environment variables, dependencies and package manifests.
+- Advisory sequencing (`sequencing`): compatibility-first with provider-before-consumer caller
+  order, expand/contract, dual-read, feature flag, provider-first ordering, rollback notes.
+- `compare-options`: alternative implementations compared by observed dependents, impact,
+  contract changes, uncertainty and risk, with an explicit "smaller diff is not lower risk" check.
 - Tests (unit, resolution, impact semantics, integration, failure scenarios, security,
   standalone install, cache, mutation evaluation), repository tooling and CI definition.

@@ -85,6 +85,7 @@ python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --symbol
 python3 -I skills/blast-radius/scripts/blast_radius.py dependents --repo . --target src/auth/session.ts::createSession
 python3 -I skills/blast-radius/scripts/blast_radius.py symbols --repo . --query create_user
 python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --staged --fail-on elevated
+python3 -I skills/blast-radius/scripts/blast_radius.py compare-options --repo . --option A=plan-a.diff --option B=plan-b.diff
 ```
 
 Exit codes: 0 report, 1 `--fail-on` gate tripped, 2 usage error, 3 blocked (report explains),
@@ -120,7 +121,8 @@ python -m pytest tests/test_users.py
 ```
 
 The JSON report (`--format json` or `--json-out`) carries the same content plus evidence
-entries with sanitized excerpts, coverage, the before/after graph delta and the risk factors.
+entries with sanitized excerpts, coverage, the before/after graph delta, contract drift items
+(each marked supported or heuristic), advisory sequencing and the risk factors.
 Its schema is `skills/blast-radius/assets/schemas/report.schema.json`.
 
 ## Permissions it needs
