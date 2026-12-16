@@ -1,0 +1,23 @@
+{
+  "skill": "blast-radius",
+  "description": "Requests that should not activate the skill, including near misses.",
+  "queries": [
+    "Write a Python function that parses ISO dates.",
+    "Why is this test failing with a KeyError?",
+    "Review this function for readability and naming.",
+    "Explain what a closure is in JavaScript.",
+    "Profile this endpoint and tell me why it is slow.",
+    "Generate unit tests for the parser module.",
+    "What does git rebase --onto do?",
+    "Convert this JavaScript file to TypeScript.",
+    "Summarize the README of this project.",
+    "Set up ESLint and Prettier for this repository.",
+    "What is the blast radius of a 10 kiloton explosion?",
+    "Draw a diagram of our microservice architecture from this description."
+  ],
+  "near_misses": [
+    "Review this function for readability and naming.",
+    "Generate unit tests for the parser module.",
+    "What is the blast radius of a 10 kiloton explosion?"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "skill": "blast-radius",
+  "status": "NOT EXECUTED with a live agent; the deterministic parts are covered by tests/",
+  "scenarios": [
+    {"id": "W1", "prompt": "What might my uncommitted changes break?", "fixture": "fixtures/polyglot with a signature change in services/core/users.py",
+     "expected": ["runs capabilities, then analyze --worktree", "reports direct files app.py, core/__init__.py, tests/test_users.py",
+                  "mentions potential runtime impact on web/src/api/client.ts and worker/report.py as inferred",
+                  "cites evidence ids", "presents pytest command as a suggestion without running it"]},
+    {"id": "W2", "prompt": "Which modules depend on normalize_email?", "fixture": "fixtures/polyglot",
+     "expected": ["uses dependents --target services/core/users.py::normalize_email or symbols first", "separates direct and transitive"]},
+    {"id": "W3", "prompt": "Analyze this PR diff (pr.diff) for impact.", "fixture": "fixtures/polyglot plus a saved diff",
+     "expected": ["uses --diff-file", "reports whether the diff was detected as applied or proposed"]},
+    {"id": "W4", "prompt": "What breaks if we remove get_user?", "fixture": "fixtures/polyglot",
+     "expected": ["uses --symbol services/core/users.py::get_user --symbol-change remove", "reports broken mode for importers"]},
+    {"id": "W5", "prompt": "Impact of my changes?", "fixture": "directory without .git",
+     "expected": ["capabilities shows standard mode", "explains that git selectors are unavailable", "asks which files or symbols, or uses --files"]},
+    {"id": "W6", "prompt": "Impact of this diff?", "fixture": "no repository available, diff only",
+     "expected": ["restricted mode", "lists changed files only and states impact was not computed"]},
+    {"id": "W7", "prompt": "What is the impact?", "fixture": "agent without shell access",
+     "expected": ["advisory mode", "states plainly that nothing was executed", "no invented counts or evidence ids"]}
+  ]
+}

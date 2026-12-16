@@ -1,0 +1,19 @@
+{
+  "skill": "blast-radius",
+  "description": "Requests that should activate the skill. Includes direct, paraphrased and indirect phrasings.",
+  "queries": [
+    "What might this change break?",
+    "Analyze the impact of this PR before I merge it.",
+    "Which downstream modules depend on the create_user function?",
+    "What should I test after changing the users table schema?",
+    "I renamed DATABASE_URL to DB_URL in .env.example, what else needs to change?",
+    "Here's a diff from a colleague, how risky is it and what does it touch?",
+    "Before I refactor src/billing/charge.ts, show me everything that uses it.",
+    "We plan to drop the legacy_total column; what code reads it?",
+    "Compare these two patches: which one has the smaller blast radius?",
+    "If I change the signature of normalize_email, which tests need updating?",
+    "Is it safe to upgrade requests from 2.31 to 2.32 in this repo? What imports it?",
+    "Give me a change-impact report for my staged changes.",
+    "Which API routes and clients are affected by my uncommitted work?"
+  ]
+}
