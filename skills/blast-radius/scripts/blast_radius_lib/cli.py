@@ -123,7 +123,10 @@ def main(argv=None):
         except (ValueError, OSError):
             pass
     parser = build_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 2
     if not args.command:
         parser.print_help(sys.stderr)
         return 2

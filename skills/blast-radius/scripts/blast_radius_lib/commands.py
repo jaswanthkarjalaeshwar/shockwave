@@ -738,10 +738,11 @@ def _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk)
     for s in cs.seeds:
         if s.mode != "broken" or s.node not in graph.nodes:
             continue
-        dependents = [nid for nid, st in state.items() if st.get("prev") == s.node and not st.get("seed")]
+        pairs = [(u, idx) for u, idx in trav.direct_dependents(s.node, "broken") if not state.get(u, {}).get("seed")]
+        dependents = sorted({u for u, _ in pairs})
         if not dependents:
             continue
-        ev = [rep.edge_evidence(graph, state[d]["via"]) for d in dependents[:6] if state[d].get("via") is not None]
+        ev = [rep.edge_evidence(graph, idx) for _u, idx in pairs[:6]]
         rep.finding("broken_reference", "%s was %s but %d dependent(s) still refer to it" % (
             _short(s.node), s.reason.replace("_", " "), len(dependents)), "high", "derived", "graph_traversal",
             "high", "observed static edges from unchanged code to the removed or renamed entity", ev,
@@ -749,11 +750,11 @@ def _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk)
     for s in cs.seeds:
         if s.reason not in ("signature_changed", "signature_change_proposed") or s.node not in graph.nodes:
             continue
-        callers = [nid for nid, st in state.items() if st.get("prev") == s.node and not st.get("seed")]
+        pairs = [(u, idx) for u, idx in trav.direct_dependents(s.node, "symbol") if not state.get(u, {}).get("seed")]
+        callers = sorted({u for u, _ in pairs})
         node = graph.nodes[s.node]
         method = "ast" if node.get("path", "").endswith(".py") else "heuristic"
-        ev = [rep.node_evidence(graph, s.node)] + [rep.edge_evidence(graph, state[c]["via"]) for c in callers[:5]
-                                                   if state[c].get("via") is not None]
+        ev = [rep.node_evidence(graph, s.node)] + [rep.edge_evidence(graph, idx) for _u, idx in pairs[:5]]
         rep.finding("contract_change", "Signature of %s changed; %d direct dependent(s) may need updating" % (
             _short(s.node), len(callers)), "high" if callers else "medium", "derived", method,
             "high" if method == "ast" else "medium",

@@ -86,8 +86,12 @@ class Traversal:
                         if e["kind"] != "imports":
                             continue
                         enames = set(e["attrs"].get("names") or ())
-                        star = "*" in enames and e["provenance"]["rule"] in ("es_reexport_star", "star_import")
-                        if enames & names or star:
+                        rule = e["provenance"]["rule"]
+                        star = "*" in enames and rule in ("es_reexport_star", "star_import")
+                        dynamic = "*" in enames and rule in ("importlib_literal", "dynamic_import")
+                        if dynamic:
+                            yield e["src"], idx, ("broken" if m == "broken" else "symbol"), True, False
+                        elif enames & names or star:
                             yield e["src"], idx, ("broken" if m == "broken" else "import"), e["certainty"] == "inferred", False
         for idx in g.inc.get(v, ()):
             e = g.edges[idx]
@@ -119,6 +123,14 @@ class Traversal:
                 yield u, idx, new, inferred, False
             elif k in ("exposes", "consumes", "configures", "deploys"):
                 yield u, idx, ("broken" if m == "broken" else "symbol"), inferred or k in RUNTIME_KINDS, False
+
+    def direct_dependents(self, nid, mode="symbol"):
+        """(dependent node, edge index) pairs one hop from nid, using the traversal's own rules."""
+        out = []
+        for u, idx, _m, _runtime, containment in self._neighbors(nid, mode):
+            if not containment and idx is not None:
+                out.append((u, idx))
+        return out
 
     def _visit(self, u, depth, mode, phase, via, prev, containment, queue):
         cur = self.state.get(u)
