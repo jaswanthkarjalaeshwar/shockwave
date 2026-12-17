@@ -396,12 +396,16 @@ class LowFindingTests(unittest.TestCase):
         import tempfile
         repo = make_repo({"a.py": "x = 1\n"})
         git_init(repo)
-        pattern = os.path.join(tempfile.gettempdir(), "br-nohooks-*")
-        before = len(glob.glob(pattern))
-        for _ in range(3):
-            code, _r = analyze(["analyze", "--repo", repo, "--base", "does-not-exist"])
-            self.assertEqual(code, 3)
-        self.assertEqual(len(glob.glob(pattern)), before)
+        private = make_repo({}, name="private-tmp")  # isolated from other processes using the system temp folder
+        saved = tempfile.tempdir
+        tempfile.tempdir = private
+        try:
+            for _ in range(3):
+                code, _r = analyze(["analyze", "--repo", repo, "--base", "does-not-exist"])
+                self.assertEqual(code, 3)
+        finally:
+            tempfile.tempdir = saved
+        self.assertEqual(glob.glob(os.path.join(private, "br-nohooks-*")), [])
 
     def test_l4_files_target_behind_a_link_is_blocked(self):
         repo = make_repo({"a.py": "x = 1\n"})

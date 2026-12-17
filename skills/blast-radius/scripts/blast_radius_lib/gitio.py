@@ -67,7 +67,7 @@ def git_available() -> bool:
 
 def _git_env():
     keep = ("PATH", "SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
-            "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+            "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PROGRAMDATA",
             "XDG_CONFIG_HOME")
     env = {k: os.environ[k] for k in keep if k in os.environ}
     env.update({

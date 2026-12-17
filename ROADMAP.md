@@ -11,7 +11,7 @@ Order reflects priority. Nothing here is implemented unless PROGRESS.md says so.
 4. Contract drift depth: request/response contracts derived from route handler signatures,
    JavaScript auth middleware detection, Alembic and Django migration operations.
 
-## Later (P2)
+## Later
 
 - Express mount prefix composition across files; NestJS module routing.
 - YAML configuration keys; GraphQL and protobuf schemas.

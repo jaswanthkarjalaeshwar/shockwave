@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-16)
 
-Context: the conventions say subprocesses get no stdin. Reading many blobs at a revision
+Context: the subprocess policy says subprocesses get no stdin. Reading many blobs at a revision
 efficiently needs `git cat-file --batch`, which reads object names from stdin.
 
 Decision: the single subprocess wrapper accepts optional input bytes. Only `gitio` uses it, and

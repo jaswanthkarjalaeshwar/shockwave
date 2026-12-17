@@ -1,4 +1,4 @@
-"""P1 features: contract drift, advisory sequencing and compare-options."""
+"""Contract drift, advisory sequencing and compare-options."""
 
 import os
 import unittest

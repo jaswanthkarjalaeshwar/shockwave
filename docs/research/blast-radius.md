@@ -47,5 +47,6 @@ Python `ast` module documentation; TypeScript module resolution rules (`baseUrl`
 `extends`, ESM `.js` extension mapping) as commonly documented (UNVERIFIED against the current
 TypeScript handbook for this release); Node package `exports`/`main` fields; git plumbing
 (`diff`, `ls-files`, `ls-tree`, `cat-file --batch`, `rev-parse`, `config --show-scope`).
-The Agent Skills specification and platform install paths come from the platform research
-(the Agent Skills specification notes, checked 2026-12-15).
+The Agent Skills specification (agentskills.io) and its reference validator (`skills-ref`), and
+the Claude Code, OpenAI Codex and OpenCode skill documentation, checked 2026-12-15, are the
+sources for the skill format and install paths.

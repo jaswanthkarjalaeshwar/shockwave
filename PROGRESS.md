@@ -4,16 +4,13 @@ Last updated: 2026-12-16. Version 0.1.0 (unreleased). Local repository only: no 
 
 ## Current state
 
-- P0 and P1 complete (see CHANGELOG for the feature list).
+- All planned 0.1.0 features are implemented (see CHANGELOG for the list). License: MIT.
 - Independent review (`docs/review/independent-review-2026-12-16.md`): 2 critical, 2 high,
   4 medium and 8 low findings. All 16 are fixed, each with a regression test built from the
   reviewer's reproduction (`tests/test_review_regressions.py`); every new reproduction test was
   run against the pre-fix code and failed there, except the guards noted below.
-- Release readiness: **experimental until the maintainer re-reviews the fixes and runs live
-  agent tests**. No known open critical or high defect.
-- Pending maintainer decisions: the project will be published under the MIT license (the
-  license files are still Apache-2.0 and must be switched by whoever prepares the release) and
-  the maintainer prepares the README separately.
+- Release readiness: **early release**. The fixes are being re-verified and live agent tests are
+  pending. No known open critical or high defect.
 
 ## Review findings and status
 
@@ -59,7 +56,7 @@ Tools on the same tree: `validate_skill` valid; `security_lint` 0 problems; `che
 0 problems (Python 3.10 grammar); `scan_secrets` 0 findings; `package_skill` two builds with
 identical sha256.
 
-Scenario coverage from earlier milestones (still executed): circular imports, dynamic imports,
+Scenario coverage (still executed): circular imports, dynamic imports,
 reflection and DI, aliases, renames/deletions/untracked files, shallow clone, npm and pnpm
 workspaces, generated and vendored code, Flask/FastAPI/Django/Express/Next.js routes, multiple
 package managers, shared DB table, cross-service HTTP, external consumers, 3,000-file
@@ -97,5 +94,5 @@ Skill `skills/blast-radius/`; tests `tests/` (review regressions in
 ## Resume instructions
 
 1. Run the suite (expect the counts above) and the four tools in `tools/`.
-2. maintainer: re-review the fixes, switch the license files to MIT if confirmed, run live
-   agent tests, then push and run CI when authorized.
+2. Maintainer: finish the re-verification of the review fixes, run live agent tests on Claude
+   Code, Codex and OpenCode, then run CI on the public repository and update COMPATIBILITY.md.
