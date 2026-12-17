@@ -52,8 +52,8 @@ Command (repository root): `python -m unittest discover -s tests -t .`
 
 | Date | Interpreter (Windows 11, git 2.51) | Result |
 |---|---|---|
-| 2026-12-16 | Python 3.14.4 | RESULT_314 |
-| 2026-12-16 | Python 3.13.14 | RESULT_313 |
+| 2026-12-16 | Python 3.14.4 | 103 tests, 0 failures, 0 errors (160 s) |
+| 2026-12-16 | Python 3.13.14 | 103 tests, 0 failures, 0 errors (150 s) |
 
 Tools on the same tree: `validate_skill` valid; `security_lint` 0 problems; `check_stdlib_only`
 0 problems (Python 3.10 grammar); `scan_secrets` 0 findings; `package_skill` two builds with

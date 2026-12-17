@@ -38,7 +38,7 @@ def _analysis(p):
     p.add_argument("--fail-on", choices=("low", "moderate", "elevated", "high"),
                    help="exit 1 when the risk band is at or above this band")
     p.add_argument("--trust-repo-config", action="store_true",
-                   help="allow working-tree comparisons even when repository config defines filter drivers")
+                   help="accept a git directory redirected outside the repository (filter drivers never run either way)")
     p.add_argument("--change-status", choices=("proposed", "implemented"), help="override the detected change status")
     p.add_argument("--symbol-change", choices=("modify", "signature", "remove"), default="modify",
                    help="kind of proposed change for --symbol/--target (default modify)")

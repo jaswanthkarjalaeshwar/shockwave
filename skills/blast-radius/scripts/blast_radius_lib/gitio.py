@@ -4,9 +4,9 @@ Every invocation uses ``git --no-pager`` with configuration overrides that disab
 fsmonitor, hooks, external diff, pagers, signature display and all network protocols,
 and a minimal environment. ``--no-ext-diff --no-textconv`` are passed to diff commands.
 A preflight reads ``git config --list --show-origin --show-scope`` (reading config runs
-nothing) and records repository-controlled dangerous keys as security events. If a
-repository-scope filter driver is referenced by attributes, comparisons that involve the
-working tree are refused unless ``--trust-repo-config`` is given.
+nothing) and records repository-controlled dangerous keys as security events. No git
+command used by BlastRadius reads working-tree content (see wtdiff.py), so filter drivers
+never run; ``core.worktree`` and git-directory redirects are blocked.
 """
 
 from __future__ import annotations
