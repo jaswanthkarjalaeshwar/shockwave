@@ -27,13 +27,15 @@ commands.
 | Symlink or junction escape | `lstat`, reparse-tag checks, never followed; `O_NOFOLLOW` + `fstat` check | Yes (junction test on Windows) |
 | Reading credentials | `.env*` (except templates), key files, credential dirs skipped | Yes |
 | Scanning a home directory | broad roots refused unless `--allow-broad-root` | Yes |
-| Code execution via git (fsmonitor, hooks, filters, textconv, external diff, pager, gpg) | command-line overrides, minimal env, preflight; worktree diffs refused under repository filters | Yes (tests: fsmonitor and filter markers never created) |
+| Code execution via git (fsmonitor, hooks, textconv, external diff, pager, gpg) | command-line overrides on every call, minimal env | Yes (marker tests) |
+| Code execution via git filter drivers (clean/smudge/process), whatever attribute file references them | structural: no git command reads working-tree content; `--worktree`/`--unstaged` computed in Python from raw blobs and directly read files; preflight reports filters as flagged | Yes (marker tests: tracked, untracked, upper-case name, >1 MiB, nested and info/attributes) |
 | git option injection via revisions | allowlist pattern, leading `-` rejected, `--end-of-options` | Yes |
-| Worktree redirection (`core.worktree`, `.git` file) | toplevel must equal or contain the root; blocked otherwise | Yes |
+| Worktree redirection (`core.worktree`, `.git` file) | toplevel must equal or contain the root; git directories outside the root (not a linked worktree or submodule) blocked unless `--trust-repo-config` | Yes |
+| Paths escaping through links (`--files linkdir/x`) | realpath containment for user paths and for every listed file's parent | Yes |
 | Manipulated history (replace refs) | `GIT_NO_REPLACE_OBJECTS=1`; shallow clones detected | Yes |
 | Executing analysed code | Python parsed with `ast`; JS tokenized; no eval/exec/import of content | Yes (security_lint) |
 | Resource exhaustion (huge files, deep nesting, many files) | per-file/total byte caps, file and time budgets, depth cap, recursion guards; partial status | Yes |
-| Secrets in reports | redaction patterns; 240-character excerpts; env values never stored | Yes (heuristic patterns) |
+| Secrets in reports | redaction of token formats, assignment-style values (code, JSON, `.env`, YAML, Dockerfile) and AWS secret keys; no hashes of sensitive config values; 240-character excerpts | Yes, pattern-based (tests include false-positive guards) |
 | Prompt injection in comments, strings, proposals | sanitized excerpts marked untrusted; instruction-like text flagged as security event | Detection heuristic; following it is agent behaviour |
 | Trojan Source (bidi, zero-width) | stripped from excerpts; flagged in changed lines | Yes |
 | Markdown injection in names/paths | all repository strings in code spans with backticks neutralized | Yes |
@@ -45,7 +47,8 @@ commands.
 ## Residual risks
 
 - Heuristic detection of instructions and secrets can miss novel forms.
-- `--trust-repo-config` re-enables filter execution for working-tree diffs by design.
-- User-level git configuration (for example a global LFS filter) is trusted as the user's own.
+- `--trust-repo-config` accepts a redirected git directory; it never enables filter execution.
+- Files carrying filter attributes (for example LFS pointers) are compared as stored bytes, which
+  can differ from what git would show after filtering.
 - Reports contain paths, names, hashes and short excerpts, which can be sensitive.
 - An agent may still choose to follow injected text; the skill instructs it not to.

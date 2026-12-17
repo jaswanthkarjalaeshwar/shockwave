@@ -15,14 +15,23 @@
   pagers, signature verification and all network protocols, with a minimal environment
   (`GIT_CONFIG_NOSYSTEM=1`, `GIT_NO_REPLACE_OBJECTS=1`, no askpass). Diffs use
   `--no-ext-diff --no-textconv`. Revisions are validated and passed after `--end-of-options`.
-  A preflight reads the repository config: dangerous keys are recorded as security events;
-  `core.worktree` redirects are blocked; a repository-defined filter driver referenced by
-  `.gitattributes` blocks working-tree comparisons unless `--trust-repo-config`.
+- Filter drivers (structural control): no git command ever reads working-tree content, so
+  repository-configured clean/smudge/process filters cannot run. `--worktree` and `--unstaged`
+  are computed in Python from raw blobs (`git ls-files -s`, `git ls-tree`, `git cat-file --batch`
+  without `--filters`) and files read directly; untracked files come from a listing; CRLF-only
+  differences are ignored. `git check-attr` (attributes only) annotates filtered paths.
+- Preflight (defence in depth): dangerous repository-scope config keys are reported as security
+  events (filters as `flagged`, keys overridden on every call as `neutralized`); `core.worktree`
+  redirects and git directories redirected outside the repository are blocked
+  (`--trust-repo-config` accepts the latter only).
 - Subprocesses: git only, argv lists, no shell, timeouts, output byte caps.
 - No network access. No `eval`/`exec` of analysed content; Python source is parsed with `ast`.
 - Report text from the repository is sanitized: control, bidirectional, zero-width and tag
-  characters removed; secret-like values redacted; excerpts capped at 240 characters and
-  marked `untrusted`. Markdown output places repository strings in code spans.
+  characters removed; secret-like values redacted (token formats anywhere in a line, values
+  assigned to names containing password, secret, token, key or credential in code, JSON,
+  `.env`, YAML and Dockerfile forms, AWS secret keys); excerpts capped at 240 characters and
+  marked `untrusted`. Values of sensitive configuration keys are never hashed. Markdown output
+  places repository strings in code spans. Redaction is pattern-based and can miss formats.
 
 ## Heuristic (detection, not prevention)
 

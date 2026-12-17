@@ -5,6 +5,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.1.0] - Unreleased
 
+### Security
+
+- `--worktree` and `--unstaged` no longer run any git command that reads working-tree content;
+  changes are computed in Python from raw blobs, so repository filter drivers cannot execute
+  (independent review C1). Filter keys are reported as `flagged`, not `neutralized`.
+- Redaction covers assignment-style secrets in code, JSON, `.env`, YAML and Dockerfile forms,
+  tokens glued to other text and AWS secret keys; sensitive config values are never hashed (H1).
+- `--files` targets that escape through a link are blocked (L4).
+
+### Fixed
+
+- `--diff-file` status is verified per file with exact, anchored matching; end-of-file and
+  `-U0` deletions are no longer turned into modifications; contradictions with
+  `--change-status` are warnings; `compare-options` treats alternatives as proposed (C2).
+- Ancestor package `__init__.py` files are dependencies of every submodule importer (H2).
+- Files over `--max-file-bytes` or with parse errors make the run partial and are listed as
+  uncertainty; budgets below 1 are usage errors (M1).
+- Every non-literal dynamic import is reported, with repository-wide counts (M2).
+- Input that is not a unified diff fails (exit 4); malformed hunks make the run partial (M3).
+- `impact.nodes` is complete (`nodes_total` added) (M4).
+- Sequencing reports only real cycles (SCCs); clearer "may need updating" wording; no temporary
+  directory left after blocked runs; output paths checked before any write; proposals scanned
+  for instruction-like text; URLs no longer trigger instruction detection; higher required
+  arity is breaking for TypeScript too (L1 to L8).
+
 ### Added
 
 - Commands: `capabilities`, `analyze`, `dependents`, `symbols`, `graph`, `compare-options`.

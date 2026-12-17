@@ -17,8 +17,8 @@ crash in a way that hides results.
 
 Out of scope: an agent choosing to follow instructions found in analysed content (BlastRadius
 flags such text, but the agent's behaviour is governed by its host), and findings that depend
-on running BlastRadius with `--trust-repo-config` or `--allow-broad-root` on content you do not
-trust.
+on running BlastRadius with `--trust-repo-config` (accepts a git directory redirected outside the
+repository) or `--allow-broad-root` on content you do not trust.
 
 ## Design
 

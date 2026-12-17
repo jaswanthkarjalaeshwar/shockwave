@@ -32,9 +32,12 @@ Changes to comments, blank lines and docstrings produce no impact (`cosmetic_onl
 
 ## Change status
 
-- `implemented`: git selectors, or a diff that reverse-applies to the working tree.
-- `proposed`: `--files`, `--symbol`, `--proposal-file`, or a diff that applies forward.
-- `unknown`: a diff that matches neither direction (status becomes partial; hunks did not match).
+- `implemented`: git selectors, or a `--diff-file` whose new side is verified in every file.
+- `proposed`: `--files`, `--symbol`, `--proposal-file`, `compare-options` alternatives, or a
+  `--diff-file` whose old side is still present in every file.
+- `unknown`: mixed or unverifiable (run becomes partial). Verification is per file, exact (no
+  fuzz) and anchored like git (a hunk without trailing context must end at end of file); an empty
+  hunk side is not evidence. `--change-status` overrides it; contradictions become warnings.
 
 For implemented changes the tool also builds the "before" graph: removed symbols and deleted
 or renamed files become ghost nodes so that code still referring to them is reported as broken
@@ -43,7 +46,9 @@ or renamed files become ghost nodes so that code still referring to them is repo
 ## Common surprises
 
 - Empty impact for a real change: the change may be cosmetic, in an unsupported language, in an
-  excluded path (see `coverage.skipped`), or only used dynamically (see `uncertainties`).
+  excluded path (see `coverage.skipped`), or only used dynamically (see `uncertainties`, which
+  lists every non-literal dynamic import in the repository, marked `in_impact_scope` when it
+  sits in a changed or impacted file).
 - Many potential runtime entries: HTTP path and SQL matching are name-based. Verify the
   highest-risk ones by reading the cited evidence lines.
 - A file shows `mode: broken` after a rename: an importer still uses the old path. If the

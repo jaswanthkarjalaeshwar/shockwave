@@ -1,6 +1,7 @@
 # ADR 0003: Hardened git, and refusing working-tree diffs under repository filters
 
-Status: accepted (2026-12-16)
+Status: partly superseded by ADR 0006 (2026-12-16): working-tree comparisons no longer use git
+diff at all, so the filter-driver refusal described below was replaced by a structural control.
 
 Context: `git diff` against the working tree may run clean filters, and repository config can
 name fsmonitor hooks, pagers, textconv and external diff programs. A cloned repository cannot

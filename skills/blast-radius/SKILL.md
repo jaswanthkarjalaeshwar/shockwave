@@ -50,7 +50,7 @@ python3 -I <skill-dir>/scripts/blast_radius.py capabilities --repo <repo>
 | Uncommitted work (including new untracked files) | `--worktree` |
 | Only what is staged / only what is not staged | `--staged` / `--unstaged` |
 | A branch or PR checked out locally | `--base main --merge-base` (or `--base A --head B`) |
-| A saved diff or PR patch | `--diff-file change.diff` (applied or not is detected) |
+| A saved diff or PR patch | `--diff-file change.diff` (whether it is applied is verified per file) |
 | A planned edit to files or symbols | `--files path ...` or `--symbol path::name ...` |
 | A planned removal or signature change | add `--symbol-change remove` or `signature` |
 | A plan written in prose | `--proposal-file plan.md` (lexical matching only) |

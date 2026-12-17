@@ -135,8 +135,8 @@ selectors). It writes only to the output and cache paths you pass. No network ac
 - Reads only the named repository; refuses home directories and filesystem roots; never
   follows symlinks or junctions; skips `.env` files and key material; caps file sizes.
 - git runs with fsmonitor, hooks, external diff, textconv, pagers and network protocols
-  disabled; repository config that would execute programs on working-tree content blocks
-  those comparisons and is reported.
+  disabled, and never reads working-tree content: working-tree changes are computed in Python
+  from raw blobs, so repository filter drivers cannot run.
 - Report excerpts are sanitized (hidden and control characters removed, secrets redacted,
   240-character cap) and marked untrusted. Instruction-like text in analysed code is flagged
   and ignored. This detection is heuristic; the structural control is that the tool cannot act

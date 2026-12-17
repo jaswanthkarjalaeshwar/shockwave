@@ -36,13 +36,14 @@ Finding categories: `broken_reference`, `contract_change`, `test_gap`, `external
   `removed`, `modified`, `signature_changed`, `proposed_*`), `other` (config keys, env vars,
   tables, dependencies, artifacts).
 - `impact`: `files` (path, class, depth, mode, reason chain, evidence), `nodes` (every reached
-  node), `external_consumer`, `counts`, `depth_limited`.
+  node, never truncated) with `nodes_total`, `external_consumer`, `counts`, `depth_limited`.
 - `tests`: `associated`, `may_need_updating`, `untested_critical`, `critical_with_tests`,
   `suggested_commands` (`executed` is always false), `missing_scenarios` (`advisory: true`).
 - `risk`: `band`, `points`, `max_points`, `factors[]` (points, max, rationale, evidence),
   `rubric_version`, `disclaimer`.
-- `uncertainties`: dynamic imports, reflection, dependency injection, unresolved imports in
-  changed or impacted code.
+- `uncertainties`: every non-literal dynamic import in the repository; reflection, dependency
+  injection and unresolved imports in changed or impacted files; files too large or unparsable
+  (each with `in_impact_scope`). `coverage.dynamic_constructs` gives repository-wide counts.
 - `graph_delta` (implemented changes): added and removed edges of changed files, new coupling,
   broken references.
 - `contracts`, `sequencing`, `proposal`, `comparison`, `symbols`, `graph`: present for the
@@ -50,8 +51,10 @@ Finding categories: `broken_reference`, `contract_change`, `test_gap`, `external
 
 ## Exit codes
 
-0 report produced (complete or partial), 1 `--fail-on` gate tripped, 2 usage error, 3 blocked
-(report emitted), 4 internal failure.
+0 report produced (complete or partial), 1 `--fail-on` gate tripped, 2 usage error (including
+budgets below 1 and output paths that exist or are directories, checked before anything is
+written), 3 blocked (report emitted), 4 failed (internal error, or a `--diff-file` that is not a
+unified diff; report emitted).
 
 ## Consuming reports from elsewhere
 
