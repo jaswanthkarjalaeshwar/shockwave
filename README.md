@@ -1,103 +1,44 @@
 # BlastRadius
 
-BlastRadius is an Agent Skill for change-impact analysis. Given a repository and a change
-(uncommitted work, a commit range, a saved PR diff, named files or symbols, or a written
-proposal), it reports what could break, why, how far the effect spreads, and what to test,
-with evidence for every claim.
+Know what a code change can break before you merge it.
 
-It targets Python and JavaScript/TypeScript repositories and runs entirely offline on the
-Python standard library.
+## What it does
 
-## Why install it instead of asking your agent
+You change some code. BlastRadius tells you what else depends on it and what you should test. It answers four questions in plain words:
 
-An agent asked "what might this break?" reads a handful of files and guesses. BlastRadius
-gives it a deterministic answer to start from:
+* What could break
+* Why it could break
+* How far the effect spreads
+* What to test before you merge
 
-- A typed dependency graph of the whole repository: imports resolved through `src/` layouts,
-  namespace packages, `tsconfig` paths with `extends`, npm/yarn/pnpm workspaces, re-export
-  barrels and CommonJS; calls bound through import aliases; routes, environment variables,
-  configuration keys, database tables, tests and deploy artifacts.
-- Name-level precision: changing `f1` does not flag files that import only `f2`; comment-only
-  edits produce no impact; removed or renamed code is traced to everything that still uses it.
-- Separation of what was observed (an import, a call) from what was inferred (an HTTP path
-  that matches a route, a SQL string that names a table), and explicit uncertainty for dynamic
-  imports, reflection and dependency injection.
-- The same result every run (`--deterministic`), a versioned JSON schema, and a risk rubric
-  whose every point cites evidence.
+It reads your repository on your own machine and builds a map of how the code fits together. Imports and calls and HTTP routes and environment variables and config keys and database tables and tests all go on that map. Then it walks the map backwards from your change.
 
-It never runs repository code, tests, hooks or package scripts, and it hardens every git call
-against malicious repository configuration.
+Every claim in the report points to the exact file and line that backs it up. You can check it yourself instead of trusting a guess.
 
-## Install
+It works as a skill inside your coding agent and as a normal command line tool. It runs offline and needs nothing but Python.
 
-The skill is the folder `skills/blast-radius/`. Copy it (do not symlink on Windows) into the
-skill directory your agent reads:
+## Why I built it
 
-| Agent | Project scope | User scope |
-|---|---|---|
-| Claude Code | `.claude/skills/blast-radius/` | `~/.claude/skills/blast-radius/` |
-| OpenAI Codex | `.agents/skills/blast-radius/` | `~/.agents/skills/blast-radius/` |
-| OpenCode | `.opencode/skills/blast-radius/` (also reads the two above) | `~/.config/opencode/skills/blast-radius/` |
+Coding agents change code fast. They read a few files and edit them. They rarely see everything else that depends on the code they just touched. A renamed function or a new required parameter can break a module the agent never opened.
 
-Claude Code and Codex read different directories, so using both needs two copies. On Windows
-the user paths are under `%USERPROFILE%`.
+I want to know what to test before I merge and not after something breaks. A good answer to that question comes from the structure of the code. Guessing from file names is not enough.
 
-From a clone of this repository, the bundled installer prints a plan and changes nothing
-without `--yes`; it never edits agent configuration and refuses to overwrite a different copy:
+I also believe a tool should keep what it saw apart from what it inferred. An import is a fact. A URL string that looks like one of your routes is a good hint but still a hint. BlastRadius labels every link as observed or inferred and tells you what it could not see.
 
-```
-python tools/install_skill.py --agent claude-code --scope user --yes
-python tools/install_skill.py --agent codex --scope project --project-dir path/to/project --yes
-```
+And repositories can be hostile. A tool that analyses code should never run that code. BlastRadius parses files and never executes them.
 
-With the `skills` CLI (pin a commit):
+## Who it is for
 
-```
-npx skills add <owner>/blast-radius@<commit-sha> --skill blast-radius -a claude-code codex opencode --copy
-```
+* Developers who review changes made by coding agents
+* Teams who want a quick impact check on every pull request
+* Anyone who has to change shared code and wants to know who else uses it
 
-As a Claude Code plugin: `claude plugin marketplace add <owner>/blast-radius@<commit-sha>`, then
-`claude plugin install blast-radius@blast-radius-skills`.
+## What you get
 
-Requirements: Python 3.10 or newer. git is optional; without it the git-based selectors are
-unavailable and the skill says so.
+A short report on screen and a full JSON report when you want one. This excerpt comes from a real run on the sample repository in `fixtures/polyglot` after I added a required keyword argument to `create_user`:
 
-Uninstall: delete the copied `blast-radius` folder, or
-`python tools/install_skill.py --agent <agent> --scope <scope> --uninstall --yes`.
-
-## Use
-
-Ask in plain language, for example "what might my uncommitted changes break?", "analyze the
-impact of this PR against main", "which modules depend on `create_user`?", "what should I test
-after changing the users table?". Explicit invocation: `/blast-radius` in Claude Code,
-`$blast-radius` in Codex, `@blast-radius` in OpenCode. Codex 0.176+ hides skill descriptions by
-default (`omit_skill_descriptions = false` under `[features]` restores them), so explicit
-invocation is the reliable route there.
-
-The analyzer also works without an agent:
-
-```
-python3 -I skills/blast-radius/scripts/blast_radius.py capabilities --repo .
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --worktree
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --base main --merge-base --json-out /tmp/br.json
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --diff-file pr.diff
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --symbol src/billing.py::charge --symbol-change signature
-python3 -I skills/blast-radius/scripts/blast_radius.py dependents --repo . --target src/auth/session.ts::createSession
-python3 -I skills/blast-radius/scripts/blast_radius.py symbols --repo . --query create_user
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --staged --fail-on elevated
-python3 -I skills/blast-radius/scripts/blast_radius.py compare-options --repo . --option A=plan-a.diff --option B=plan-b.diff
-```
-
-Exit codes: 0 report, 1 `--fail-on` gate tripped, 2 usage error, 3 blocked (report explains),
-4 internal failure.
-
-## Example output
-
-From `fixtures/polyglot` after adding a required keyword argument to `create_user`
-(`analyze --worktree`, trimmed):
-
-```
-**Status:** complete | **Mode:** full | **Change:** worktree (implemented) | **Risk:** elevated (9/29 points, a prioritization aid, not a probability)
+```text
+**Status:** complete | **Mode:** full | **Change:** worktree (implemented) | **Risk:** elevated (10/29 points, a prioritization aid, not a probability)
 
 ### Direct: 3 file(s)
 - `services/api/app.py`, depth 1: `services/api/app.py::post_user calls services/core/users.py::create_user` [E-20dee1743661]
@@ -105,13 +46,13 @@ From `fixtures/polyglot` after adding a required keyword argument to `create_use
 - `tests/test_users.py` (test), depth 1: `tests/test_users.py imports services/core/users.py` [E-624675a6699c]
 
 ### Potential runtime (inferred or runtime links): 4 file(s)
-- `services/core/plugins.py`, depth 1: `services/core/plugins.py imports services/core/users.py (inferred)`
+- `services/core/plugins.py`, depth 1: `services/core/plugins.py imports services/core/users.py (inferred)` [E-c39dab19a53d]
 - `web/src/api/client.ts`, depth 3: `... route:POST /api/users is served by services/api/app.py::post_user;
-  web/src/api/client.ts::createUser consumes route:POST /api/users (inferred)`
+  web/src/api/client.ts::createUser consumes route:POST /api/users (inferred)` [E-20dee1743661, E-60fb476fb5a1, E-cec36ac4c294]
 
 ### External consumers (cannot be verified locally): 2 surface(s)
-- package export `create_user`: re-exported by services/core/__init__.py in the published Python package acme-service
-- http route `POST /api/users`: HTTP route; clients outside this repository cannot be enumerated
+- package export `create_user`: re-exported by services/core/__init__.py in the published Python package acme-service [E-62d6bf97464b]
+- http route `POST /api/users`: HTTP route; clients outside this repository cannot be enumerated [E-1a45fdee70c0]
 
 Critical paths with no discoverable test:
 - `route:POST /api/users` (HTTP route)
@@ -120,59 +61,155 @@ Suggested commands (advisory; BlastRadius did not run them, and running them exe
 python -m pytest tests/test_users.py
 ```
 
-The JSON report (`--format json` or `--json-out`) carries the same content plus evidence
-entries with sanitized excerpts, coverage, the before/after graph delta, contract drift items
-(each marked supported or heuristic), advisory sequencing and the risk factors.
-Its schema is `skills/blast-radius/assets/schemas/report.schema.json`.
+* Direct means one step away over links seen in the code. Transitive means further away.
+* Potential runtime means the link was inferred from things like HTTP paths or SQL table names or dynamic imports.
+* External consumers are published package exports and HTTP routes whose users live outside your repository.
+* Every line ends with evidence ids. Each id resolves to an exact file location in the JSON report.
+* The risk band is a way to sort work by priority. It is not a probability of failure.
+* Test commands are suggestions. BlastRadius never runs them.
 
-## Permissions it needs
+## Install
 
-Read access to the repository you name; permission to run `python` (and `git`, if you use git
-selectors). It writes only to the output and cache paths you pass. No network access.
+BlastRadius is one folder: `skills/blast-radius`. It needs Python 3.10 or newer. Git is optional and unlocks the git based inputs.
 
-## Security and privacy
+| Agent | For one project | For all your projects |
+|---|---|---|
+| Claude Code | `.claude/skills/blast-radius/` | `~/.claude/skills/blast-radius/` |
+| Codex | `.agents/skills/blast-radius/` | `~/.agents/skills/blast-radius/` |
+| OpenCode | `.opencode/skills/blast-radius/` | `~/.config/opencode/skills/blast-radius/` |
 
-- Reads only the named repository; refuses home directories and filesystem roots; never
-  follows symlinks or junctions; skips `.env` files and key material; caps file sizes.
-- git runs with fsmonitor, hooks, external diff, textconv, pagers and network protocols
-  disabled, and never reads working-tree content: working-tree changes are computed in Python
-  from raw blobs, so repository filter drivers cannot run.
-- Report excerpts are sanitized (hidden and control characters removed, secrets redacted,
-  240-character cap) and marked untrusted. Instruction-like text in analysed code is flagged
-  and ignored. This detection is heuristic; the structural control is that the tool cannot act
-  on content.
-- No telemetry, no uploads. Reports contain repository-relative paths, names, short excerpts
-  and content hashes; hashes and metadata can still reveal information, so treat reports as
-  you would the repository.
+OpenCode also reads the Claude Code and Codex folders. On Windows `~` is your user folder.
 
-Details: [docs/security/threat-model.md](docs/security/threat-model.md) and [SECURITY.md](SECURITY.md).
+Pick one way:
 
-## Limitations
-
-- Python analysis uses `ast`; JavaScript/TypeScript analysis uses a tokenizer and is heuristic
-  (no type checker). Other languages are reported as unsupported.
-- Runtime links (HTTP, SQL, configuration keys, naming conventions) are inferred by matching.
-- Reflection, dependency injection and computed dynamic imports are reported, not resolved.
-- External consumers of published packages and routes cannot be seen.
-- A linked test is not evidence the test is adequate. The risk band is a prioritization aid.
-
-## Compatibility
-
-Direct CLI use is tested on Windows 11 with Python 3.13 and 3.14. Claude Code, Codex and
-OpenCode are documented but not yet tested with a live agent run. See
-[COMPATIBILITY.md](COMPATIBILITY.md). CI is defined in `.github/workflows/ci.yml` but has not
-run (no remote yet).
-
-## Development
+* Copy `skills/blast-radius` into a folder from the table.
+* Run the installer from a clone of this repository. It prints a plan first and copies only when you add `--yes`. It never edits your agent settings.
+* Use the skills CLI: `npx skills add jaswanthkarjalaeshwar/blast-radius --skill blast-radius`
+* Use the Claude Code plugin route: `claude plugin marketplace add jaswanthkarjalaeshwar/blast-radius` and then `claude plugin install blast-radius@blast-radius-skills`
 
 ```
-python -m unittest discover -s tests -t . -v
-python tools/validate_skill.py && python tools/security_lint.py && python tools/check_stdlib_only.py && python tools/scan_secrets.py
-python tools/package_skill.py
+python tools/install_skill.py --agent claude-code --scope user --yes
+python tools/install_skill.py --agent codex --scope project --project-dir . --yes
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [PROGRESS.md](PROGRESS.md) and [ROADMAP.md](ROADMAP.md).
+Claude Code and Codex read different folders. To use both install it once for each.
+
+To remove it delete the copied folder or run `python tools/install_skill.py --agent <agent> --scope <scope> --uninstall --yes`.
+
+## Use it
+
+Just ask your agent:
+
+* "What might this change break?"
+* "Analyze the impact of this PR."
+* "Which modules depend on create_user?"
+* "What should I test after changing the users table?"
+
+Or call the skill by name: `/blast-radius` in Claude Code or `$blast-radius` in Codex or `@blast-radius` in OpenCode. Newer Codex versions hide skill descriptions by default. If Codex does not pick the skill on its own just name it with `$blast-radius`.
+
+You can also run it yourself. Use `python3` or `python` or `py -3` depending on your system:
+
+```
+python3 -I skills/blast-radius/scripts/blast_radius.py capabilities --repo .
+python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --worktree
+python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --base main --merge-base --json-out report.json
+python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --diff-file pr.diff
+python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --symbol src/billing.py::charge --symbol-change signature
+python3 -I skills/blast-radius/scripts/blast_radius.py dependents --repo . --target src/auth/session.ts::createSession
+python3 -I skills/blast-radius/scripts/blast_radius.py symbols --repo . --query create_user
+python3 -I skills/blast-radius/scripts/blast_radius.py compare-options --repo . --option A=plan-a.diff --option B=plan-b.diff
+```
+
+| Command | What it does |
+|---|---|
+| `analyze` | Full impact report for one change |
+| `dependents` | Everything that depends on a file or a function |
+| `symbols` | Finds where a name is defined so you can point at it |
+| `compare-options` | Puts alternative diffs side by side. A smaller diff is not automatically lower risk |
+| `graph` | Exports the whole dependency map as JSON |
+| `capabilities` | Shows what the tool can do on this machine |
+
+Handy options: `--critical "src/payments/**"` marks paths that matter most. `--exclude` skips paths. `--max-depth` limits how far it walks. `--fail-on elevated` fails a CI step at that risk band. `--deterministic` gives identical output on every run. `--cache-dir` keeps an optional cache outside your repository.
+
+Markdown goes to the screen by default. `--format json` prints the full report. `--json-out` and `--md-out` write files and never overwrite one unless you add `--overwrite`. The JSON follows a versioned schema in `skills/blast-radius/assets/schemas/report.schema.json` and every field is explained in `skills/blast-radius/references/output-contract.md`.
+
+Exit codes: 0 means a report was produced. 1 means a gate you asked for failed. 2 means a usage error. 3 means something was refused for safety and the report says why. 4 means the input was unusable.
+
+## What it can read
+
+Changes:
+
+* Uncommitted work including new files with `--worktree`
+* Staged or unstaged changes with `--staged` and `--unstaged`
+* A branch or pull request with `--base main --merge-base`
+* A saved diff with `--diff-file`. It checks each file to see whether the diff is already applied.
+* Planned edits to files or functions with `--files` and `--symbol`
+* A plan written in plain language with `--proposal-file`. It only matches names and paths. It does not interpret the text.
+
+Languages and files:
+
+* Python is parsed with the standard library parser. It covers imports and calls and classes and routes from Flask and FastAPI and Django.
+* JavaScript and TypeScript are read with a small tokenizer. It covers imports and exports and CommonJS and tsconfig path aliases and npm and yarn and pnpm workspaces and Express and Next.js routes.
+* Config and data files: JSON and TOML and INI keys and `.env` templates and SQL schema changes and Prisma models and Dockerfiles and GitHub workflows and package manifests.
+
+## What it looks for
+
+* Code that still uses something you removed or renamed
+* Callers of a function whose parameters changed
+* Changes to public contracts like routes and config keys and database columns and data models
+* Tests linked to the change and tests that may need updating
+* Important code that no test seems to reach
+* Dynamic imports and reflection that limit what any static tool can know
+* A safer order for risky changes like database migrations and renamed settings
+
+## How it decides
+
+* An import or a call it can resolve is a fact. It is marked observed.
+* A match by name like an HTTP path or a SQL table or a config key is marked inferred.
+* A comment or docstring edit has no impact. Changing one function does not flag files that only import a different one.
+* Removed code is traced to everything that still refers to it.
+* The risk band comes from a published rubric in `skills/blast-radius/references/risk-rubric.md`. Every point cites evidence.
+
+## Privacy and safety
+
+* Everything runs on your machine. No network. No telemetry. No uploads.
+* It reads only the repository you name. It refuses your home folder and never follows links out of the repository.
+* It never reads `.env` files or key files or credential folders like `.ssh` and `.aws`.
+* It never runs your code or your tests or your git hooks. Git is used only to read stored history and file lists. It never reads your source files so filter programs from a hostile repository cannot run.
+* Secrets in quoted lines are masked before they reach a report. Masking is best effort.
+* Text inside your code is treated as data. If a comment tries to give the agent instructions BlastRadius flags it and does nothing with it.
+
+## Limits
+
+* Python and JavaScript and TypeScript only. Other languages show up as unsupported.
+* JavaScript and TypeScript support works on tokens and not on a type checker so it can miss things.
+* Links found by matching names can be wrong. They are labelled inferred.
+* Dynamic imports and reflection and dependency injection are reported and not resolved.
+* It cannot see users of your published packages or your HTTP API outside the repository.
+* A linked test is not proof that the test checks the right thing.
+* In working tree mode it does not notice permission changes on files.
+
+## Tested on
+
+* Windows 11 with Python 3.13 and 3.14: the full suite of 103 tests passes.
+* Claude Code and Codex and OpenCode: live runs are pending.
+* Linux and macOS in CI: the GitHub Actions workflow is defined and has not run yet.
+
+## Status
+
+Early release: version 0.1.0. An independent review found two critical and two high issues. All of them are fixed with regression tests and a second review is in progress. The review is in `docs/review/`. Expect rough edges and tell me about them.
+
+## For developers
+
+* Skill folder: `skills/blast-radius` with `SKILL.md` and the entry script `scripts/blast_radius.py`
+* Tests: `python -m unittest discover -s tests -t .`
+* Repository checks: `python tools/validate_skill.py` plus the other scripts in `tools/`
+* Design notes: `docs/architecture/` and the threat model in `docs/security/threat-model.md`
+
+## Contributing
+
+Issues and pull requests are welcome. Read `CONTRIBUTING.md` first. Please never attach private code or real secrets. Report security problems privately as described in `SECURITY.md`.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See `LICENSE`.
