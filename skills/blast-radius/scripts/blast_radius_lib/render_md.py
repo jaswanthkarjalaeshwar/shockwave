@@ -160,7 +160,8 @@ def render(r, detail="summary"):
     if unc:
         out.append("\n## Uncertainties: %d" % len(unc))
         for u in _lim(unc, detail, 8)[0]:
-            out.append("- %s at %s: %s%s" % (u["kind"].replace("_", " "), code("%s:%s" % (u["path"], u["line"])), code(u["detail"]),
+            loc = u["path"] if u.get("line") is None else "%s:%s" % (u["path"], u["line"])
+            out.append("- %s at %s: %s%s" % (u["kind"].replace("_", " "), code(loc), code(u["detail"]),
                                             _ev([u.get("evidence")])))
     if r.get("proposal"):
         out.append("\n## Proposal candidates (lexical matches, confirm before relying on them)")

@@ -307,3 +307,64 @@ class H2PackageInitTests(unittest.TestCase):
         self.assertEqual(modes.get("file:pkg/__init__.py"), "broken")
         self.assertEqual(modes.get("file:pkg/other_user.py"), "broken")
         self.assertEqual(modes.get("file:app/x.py"), "broken")
+
+
+M_FX = {
+    "pkg/__init__.py": "",
+    "pkg/core.py": "def helper(x):\n    return x\n",
+    "app/__init__.py": "",
+    "app/dyn.py": "import importlib\n\n\ndef load(name):\n    return importlib.import_module(name)\n",
+    "web/dyn.ts": "export async function load(name: string) {\n  return await import(name);\n}\n",
+}
+
+
+class M1SkippedFileTests(unittest.TestCase):
+    def test_oversized_importer_makes_the_run_partial(self):
+        big = "from pkg.core import helper\n" + "# filler line to exceed the per-file byte cap\n" * 30000
+        repo = make_repo(dict(M_FX, **{"app/big_importer.py": big}))
+        _c, r = analyze(["analyze", "--repo", repo, "--files", "pkg/core.py"])
+        self.assertEqual(r["status"]["state"], "partial")
+        self.assertTrue(any("max-file-bytes" in x for x in r["status"]["reasons"]))
+        self.assertTrue(any(u["kind"] == "file_not_analysed" and u["path"] == "app/big_importer.py" for u in r["uncertainties"]))
+        self.assertEqual(schema_errors(r), [])
+
+    def test_unparsable_file_makes_the_run_partial(self):
+        repo = make_repo(dict(M_FX, **{"nest.py": "x = " + "(" * 400 + "1" + ")" * 400 + "\n"}))
+        _c, r = analyze(["analyze", "--repo", repo, "--files", "pkg/core.py"])
+        self.assertEqual([p["path"] for p in r["coverage"]["parse_errors"]], ["nest.py"])
+        self.assertEqual(r["status"]["state"], "partial")
+        self.assertTrue(any(u["kind"] == "parse_error" and u["path"] == "nest.py" for u in r["uncertainties"]))
+
+    def test_invalid_budgets_are_usage_errors(self):
+        repo = make_repo(M_FX)
+        for flag, value in (("--max-file-bytes", "0"), ("--max-file-bytes", "-5"), ("--max-total-bytes", "0"),
+                            ("--timeout", "0")):
+            code, _o, _e = run_inproc(["analyze", "--repo", repo, "--files", "pkg/core.py", flag, value])
+            self.assertEqual(code, 2, (flag, value))
+
+
+class M2DynamicConstructTests(unittest.TestCase):
+    def test_non_literal_dynamic_imports_are_always_reported(self):
+        repo = make_repo(M_FX)
+        _c, r = analyze(["analyze", "--repo", repo, "--files", "pkg/core.py"])
+        dyn = {u["path"] for u in r["uncertainties"] if u["kind"] == "dynamic_import"}
+        self.assertTrue({"app/dyn.py", "web/dyn.ts"} <= dyn, dyn)
+        self.assertGreaterEqual(r["coverage"]["dynamic_constructs"].get("dynamic_import", 0), 2)
+
+
+class M4CompleteNodeListTests(unittest.TestCase):
+    def test_impact_nodes_are_not_capped(self):
+        files = {"pkg/__init__.py": ""}
+        n = 1700
+        for i in range(n):
+            parent = (i - 1) // 2
+            body = "def f%d():\n    return %d\n" % (i, i)
+            if i:
+                body = "from pkg.m%d import f%d\n\n\ndef f%d():\n    return f%d() + 1\n" % (parent, parent, i, parent)
+            files["pkg/m%d.py" % i] = body
+        repo = make_repo(files)
+        _c, r = analyze(["analyze", "--repo", repo, "--symbol", "pkg/m0.py::f0"])
+        nodes = r["impact"]["nodes"]
+        self.assertGreater(len(nodes), 3000)
+        self.assertEqual(len(nodes), r["impact"]["nodes_total"])
+        self.assertEqual(len(r["impact"]["files"]), n - 1)

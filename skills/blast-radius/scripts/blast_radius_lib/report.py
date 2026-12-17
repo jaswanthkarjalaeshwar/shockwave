@@ -34,6 +34,7 @@ class Report:
         self.status_reasons = []
         self.state = "complete"
         self.sources = []  # [(label, texts dict, records dict)]
+        self._split = {}
 
     # ------------------------------------------------------------------ sources
     def add_source(self, label, texts, records):
@@ -45,7 +46,11 @@ class Report:
             text = texts.get(path)
             if text is None:
                 continue
-            lines = text.split("\n")
+            key = (label, path)
+            lines = self._split.get(key)
+            if lines is None:
+                lines = text.split("\n")
+                self._split[key] = lines
             if line and 0 < line <= len(lines):
                 return lines[line - 1], (records.get(path) or {}).get("sha256"), label
             return "", (records.get(path) or {}).get("sha256"), label

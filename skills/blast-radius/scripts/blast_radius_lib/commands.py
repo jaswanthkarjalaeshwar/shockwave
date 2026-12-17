@@ -453,6 +453,7 @@ def _run_analyze(args, command, holder):
     new_index = build_index(new_snap, budgets, cache)
     for r in new_index.partial_reasons:
         rep.partial(r)
+    _coverage_partial(new_index, rep)
     rep.add_source("current" if old_snap is None else "after", new_index.texts, new_index.records)
     old_facts, old_texts, old_records = {}, {}, {}
     if old_snap is not None and filediffs:
@@ -553,6 +554,17 @@ def _run_analyze(args, command, holder):
                    changed_paths, budgets, cache, diff_sha, base_sha, head_sha, problems, proposal, command, old_facts)
 
 
+def _coverage_partial(index, rep):
+    """Analysable files that were skipped or not fully parsed make the result partial (never silent)."""
+    big = sorted(r for r, rec in index.records.items() if rec.get("reason") == "too_large" and rec.get("adapter") in ("python", "js"))
+    if big:
+        rep.partial("%d Python/JS file(s) exceed --max-file-bytes and were not analysed (for example %s); their "
+                    "imports are unknown" % (len(big), ", ".join(big[:3])))
+    if index.parse_errors:
+        rep.partial("%d file(s) could not be fully parsed (for example %s); their dependencies may be incomplete"
+                    % (len(index.parse_errors), ", ".join(sorted(p["path"] for p in index.parse_errors)[:3])))
+
+
 def _current_snapshot(root, excludes, rep):
     listing = None
     if git_available() and os.path.exists(os.path.join(root.real, ".git")):
@@ -634,22 +646,40 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
     contracts = contract_drift(graph, cs, old_facts or {}, index.facts, rep)
     # ---------------------------------------------------------------- uncertainties in scope
     uncertain = []
+    impacted_paths = set(files_agg) | changed_paths
+    dynamic_counts = {}
     for u in linker.uncertain:
+        dynamic_counts[u["kind"]] = dynamic_counts.get(u["kind"], 0) + 1
         scope_node = file_id(u["path"]) if u["scope"] == "<module>" else linker.scope_node.get((u["path"], u["scope"]))
-        if scope_node in state or u["path"] in changed_paths:
+        on_path = scope_node in state
+        in_scope = on_path or u["path"] in impacted_paths
+        # A non-literal dynamic import anywhere could load the changed code, so all of them are listed.
+        if in_scope or u["kind"] == "dynamic_import":
             ev = rep.add_evidence("dynamic_construct", u["path"], u["line"], {"reason": u["kind"], "node": scope_node})
             uncertain.append({"kind": u["kind"], "path": u["path"], "line": u["line"], "scope": u["scope"],
-                              "detail": u["detail"], "evidence": ev})
-    impacted_paths = set(files_agg) | changed_paths
+                              "detail": u["detail"], "evidence": ev, "in_impact_scope": in_scope, "on_impact_path": on_path})
     for u in linker.unresolved:
         if u["path"] in impacted_paths:
             ev = rep.add_evidence("unresolved_import", u["path"], u["line"], {"reason": u["reason"]})
             uncertain.append({"kind": "unresolved_import", "path": u["path"], "line": u["line"], "scope": u["scope"],
-                              "detail": "%s (%s)" % (clean_label(u["spec"], 120), u["reason"]), "evidence": ev})
+                              "detail": "%s (%s)" % (clean_label(u["spec"], 120), u["reason"]), "evidence": ev,
+                              "in_impact_scope": True})
+    for rel, rec in sorted(index.records.items()):
+        if rec.get("reason") == "too_large" and rec.get("adapter") in ("python", "js"):
+            uncertain.append({"kind": "file_not_analysed", "path": rel, "line": None, "scope": "<module>",
+                              "detail": "exceeds --max-file-bytes; any imports or references it contains are unknown",
+                              "evidence": None, "in_impact_scope": None})
+    for pe in index.parse_errors:
+        uncertain.append({"kind": "parse_error", "path": pe["path"], "line": None, "scope": "<module>",
+                          "detail": "could not be fully parsed (%s); its dependencies may be incomplete" % (pe.get("mode") or "error"),
+                          "evidence": None, "in_impact_scope": pe["path"] in impacted_paths})
+    uncertain.sort(key=lambda u: (not u.get("in_impact_scope"), u["kind"], u["path"], u["line"] or 0))
+    uncertain_in_scope = [u for u in uncertain if u.get("in_impact_scope")]
     inferred_used = sum(1 for nid, st in state.items() if st.get("via") is not None and graph.edges[st["via"]]["certainty"] == "inferred")
     # ---------------------------------------------------------------- tests, risk
     tests = analyze_tests(graph, trav, cs, index.facts, index.records, args.critical or [], rep)
-    risk = assess(graph, trav, cs, files_agg, tests, external, uncertain, args.critical or [], rep, contracts=contracts)
+    risk = assess(graph, trav, cs, files_agg, tests, external, uncertain_in_scope, args.critical or [], rep,
+                  contracts=contracts)
     sequencing = sequencing_plan(graph, cs, contracts, files_agg, external, state)
     # ---------------------------------------------------------------- impact sections
     impact_files = []
@@ -662,7 +692,7 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
                              "symbols": syms[:30], "reason": "; ".join(s["reading"] for s in chain)[:600],
                              "evidence": [s["evidence"] for s in chain if s["evidence"]]})
     impact_nodes = []
-    for nid in sorted(state, key=lambda n: (state[n]["depth"], n))[:3000]:
+    for nid in sorted(state, key=lambda n: (state[n]["depth"], n)):
         st = state[nid]
         node = graph.nodes.get(nid)
         if node is None:
@@ -698,7 +728,8 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
                      "graph": graph.stats()},
         "skipped": index.coverage_summary(),
         "unsupported": [{"extension": k, "files": v} for k, v in sorted(unsupported.items(), key=lambda x: (-x[1], x[0]))[:15]],
-        "parse_errors": index.parse_errors[:50],
+        "parse_errors": index.parse_errors,
+        "dynamic_constructs": dict(sorted(dynamic_counts.items())),
         "notes": notes,
     }
     if cache is not None:
@@ -742,7 +773,8 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
     }
     sections = {
         "changes": {"files": cs.files, "symbols": cs.symbols, "other": cs.other, "notes": cs.notes},
-        "impact": {"files": impact_files, "nodes": impact_nodes, "external_consumer": ext_out, "counts": counts,
+        "impact": {"files": impact_files, "nodes": impact_nodes, "nodes_total": len(impact_nodes),
+                   "external_consumer": ext_out, "counts": counts,
                    "max_depth": args.max_depth, "depth_limited": trav.depth_limited},
         "uncertainties": uncertain,
         "tests": tests,
@@ -827,10 +859,12 @@ def _findings(rep, graph, trav, cs, files_agg, tests, external, uncertain, risk,
                     "medium", "links come from name, path or string matching rather than resolved imports", ev,
                     {"nodes": sorted(runtime)[:30]})
     if uncertain:
-        rep.finding("uncertainty", "%d dynamic, reflective or unresolved construct(s) in changed or impacted code limit "
-                    "the completeness of this analysis" % len(uncertain), "low", "observed", "ast_and_tokens", "high",
-                    "constructs were observed in source; their runtime targets are unknown",
-                    [u["evidence"] for u in uncertain[:8]], {"kinds": sorted({u["kind"] for u in uncertain})})
+        scoped = [u for u in uncertain if u.get("in_impact_scope")]
+        rep.finding("uncertainty", "%d uncertain construct(s) (%d in changed or impacted files): dynamic imports, "
+                    "reflection, unresolved imports or files that could not be analysed" % (len(uncertain), len(scoped)),
+                    "low", "observed", "ast_and_tokens", "high",
+                    "constructs were observed in source or coverage; their runtime targets are unknown",
+                    [u["evidence"] for u in uncertain[:8] if u.get("evidence")], {"kinds": sorted({u["kind"] for u in uncertain})})
     for o in cs.other:
         if o["kind"] == "db_entity" and (o.get("destructive") or o["change"] in ("drop_table", "removed")):
             rep.finding("data_integrity", "Destructive schema change on %s (%s)" % (clean_label(o["key"], 80), o["change"]),
@@ -873,6 +907,7 @@ def build_current(args, rep):
         cache.flush()
     for r in index.partial_reasons:
         rep.partial(r)
+    _coverage_partial(index, rep)
     rep.add_source("current", index.texts, index.records)
     linker = Linker(index)
     graph = linker.build()

@@ -137,9 +137,11 @@ def main(argv=None):
             root = RepoRoot(args.repo, args.allow_broad_root) if args.repo else None
             sys.stdout.write(json.dumps(capabilities_dict(root), indent=2) + "\n")
             return 0
-        for name in ("max_files", "max_depth", "limit"):
+        for name in ("max_files", "max_depth", "limit", "max_file_bytes", "max_total_bytes"):
             if getattr(args, name, 1) is not None and getattr(args, name, 1) < 1:
                 raise UsageError("--%s must be at least 1" % name.replace("_", "-"))
+        if getattr(args, "timeout", 1) is not None and getattr(args, "timeout", 1) <= 0:
+            raise UsageError("--timeout must be greater than 0")
         from . import commands
         if args.command == "analyze":
             result = commands.run_analyze(args)
