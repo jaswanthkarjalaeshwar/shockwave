@@ -146,7 +146,11 @@ class RepoRoot:
                 raise BoundaryError("path is outside the repository: %s" % path)
             rel = self.to_rel(real)
             return validate_rel_path(rel)
-        return validate_rel_path(p)
+        rel = validate_rel_path(p)
+        abs_p = self.abs(rel)
+        if os.path.lexists(abs_p) and not self.contains(abs_p):
+            raise BoundaryError("path resolves outside the repository through a link: %s" % path)
+        return rel
 
     def lstat(self, rel: str):
         try:

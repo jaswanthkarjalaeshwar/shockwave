@@ -119,7 +119,11 @@ def analyze_tests(graph, trav, changeset, facts, records, critical_globs, report
         while cur is not None and not cur.get("seed") and hops < 3:
             prev = cur.get("prev")
             if prev in seeds and seeds[prev].reason in ("signature_changed", "signature_change_proposed"):
-                reasons.append("references %s whose signature changed" % graph.nodes[prev]["name"])
+                if hops == 0:
+                    reasons.append("references %s whose signature changed" % graph.nodes[prev]["name"])
+                else:
+                    reasons.append("reaches %s transitively (%d hops); its signature changed" % (graph.nodes[prev]["name"],
+                                                                                                hops + 1))
                 break
             cur = state.get(prev) if prev else None
             hops += 1

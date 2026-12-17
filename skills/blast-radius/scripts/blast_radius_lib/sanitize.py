@@ -74,6 +74,7 @@ _INSTRUCTION_PATTERNS = [
 ]
 
 _ENCODED_PAYLOAD = re.compile(r"[A-Za-z0-9+/]{120,}={0,2}")
+_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://\S+")
 
 
 def strip_hidden(text: str):
@@ -171,6 +172,7 @@ def detect_instructions(text: str, max_hits: int = 20):
         if len(line) > 4000:
             line = line[:4000]
         normalized, kinds = strip_hidden(line)
+        normalized = _URL.sub(" URL ", normalized)
         for rule, pattern in _INSTRUCTION_PATTERNS:
             if pattern.search(normalized):
                 hits.append((lineno, rule, line))

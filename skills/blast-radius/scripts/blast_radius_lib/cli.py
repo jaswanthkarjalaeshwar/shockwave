@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import traceback
 
 from . import __version__
-from .util import BoundaryError, UsageError, atomic_write_text
+from .util import BoundaryError, UsageError, atomic_write_text, check_output_path
 
 
 def _common(p, budgets=True):
@@ -93,6 +94,11 @@ def build_parser():
 def _emit(report, args):
     from .render_md import render
     text_json = json.dumps(report, indent=2, sort_keys=False, ensure_ascii=False) + "\n"
+    outs = [p for p in (getattr(args, "json_out", None), getattr(args, "md_out", None)) if p]
+    if len(outs) == 2 and os.path.abspath(outs[0]) == os.path.abspath(outs[1]):
+        raise UsageError("--json-out and --md-out must be different files")
+    for p in outs:
+        check_output_path(p, args.overwrite)
     if getattr(args, "json_out", None):
         atomic_write_text(args.json_out, text_json, overwrite=args.overwrite)
     if getattr(args, "md_out", None):

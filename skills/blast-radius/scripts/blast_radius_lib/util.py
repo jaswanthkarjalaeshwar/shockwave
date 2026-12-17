@@ -59,14 +59,21 @@ def to_posix(path: str) -> str:
     return path.replace("\\", "/")
 
 
-def atomic_write_text(path: str, text: str, overwrite: bool = False) -> None:
-    """Write text atomically (temp file in the same directory, then os.replace)."""
+def check_output_path(path: str, overwrite: bool = False) -> None:
     target = os.path.abspath(path)
+    if os.path.isdir(target):
+        raise UsageError("output path is a directory: %s" % path)
     if os.path.lexists(target) and not overwrite:
         raise UsageError("refusing to overwrite existing file %s (pass --overwrite)" % path)
+    if not os.path.isdir(os.path.dirname(target) or "."):
+        raise UsageError("output directory does not exist: %s" % os.path.dirname(target))
+
+
+def atomic_write_text(path: str, text: str, overwrite: bool = False) -> None:
+    """Write text atomically (temp file in the same directory, then os.replace)."""
+    check_output_path(path, overwrite)
+    target = os.path.abspath(path)
     directory = os.path.dirname(target) or "."
-    if not os.path.isdir(directory):
-        raise UsageError("output directory does not exist: %s" % directory)
     fd, tmp = tempfile.mkstemp(prefix=".br-", suffix=".tmp", dir=directory)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:

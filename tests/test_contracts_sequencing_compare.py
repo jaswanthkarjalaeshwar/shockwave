@@ -61,7 +61,7 @@ class ContractDriftTests(unittest.TestCase):
         items = contracts(r)
         self.assertIn(("data_shape", "breaking", "heuristic", "field 'name' became required"), items)
         self.assertTrue(any(c[0] == "export" and c[1] == "breaking" and "legacy" in c[3] for c in items))
-        self.assertIn(("function_signature", "potentially_breaking", "heuristic", "required parameters 1 -> 2"), items)
+        self.assertIn(("function_signature", "breaking", "heuristic", "required parameters 1 -> 2"), items)
 
     def test_config_env_schema_and_dependencies(self):
         r = worktree_report(

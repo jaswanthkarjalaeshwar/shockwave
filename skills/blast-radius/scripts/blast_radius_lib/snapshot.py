@@ -58,14 +58,21 @@ class FsSnapshot(Snapshot):
                 out.append((rel, size, reason))
         else:
             from .fsguard import is_link_stat
+            import os as _os
             import stat as _stat
+            parent_ok = {}
             for rel in self.listing:
                 reason = _policy_reason(rel, self.excludes)
                 st = self.root.lstat(rel)
                 if st is None:
                     continue
+                parent = rel.rsplit("/", 1)[0] if "/" in rel else ""
+                if parent not in parent_ok:
+                    parent_ok[parent] = (not parent) or self.root.contains(_os.path.dirname(self.root.abs(rel)))
                 if reason is None:
-                    if is_link_stat(st):
+                    if not parent_ok[parent]:
+                        reason = "outside_root"
+                    elif is_link_stat(st):
                         reason = "symlink"
                     elif not _stat.S_ISREG(st.st_mode):
                         reason = "special_file"

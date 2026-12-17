@@ -498,6 +498,7 @@ def _run_analyze(args, command, holder):
         rep.inputs.append({"id": stable_id("I", "proposal", sha256_bytes(data)), "kind": "proposal_file",
                            "ref": os.path.basename(args.proposal_file), "sha256": sha256_bytes(data),
                            "provenance": "user-supplied natural-language proposal (matched lexically, not interpreted)"})
+        rep.scan_text("proposal:" + os.path.basename(args.proposal_file), decode_text(data), whole_file=True)
         proposal = match_proposal(decode_text(data), graph, new_index, rep)
         cs = proposal["changeset"]
         if not cs.seeds:

@@ -9,8 +9,51 @@ from collections import defaultdict
 from .sanitize import clean_label
 
 
+def _sccs(nodes, deps):
+    """Tarjan's strongly connected components (iterative)."""
+    index, low, on, stack, out = {}, {}, set(), [], []
+    counter = [0]
+    for root in nodes:
+        if root in index:
+            continue
+        work = [(root, iter(sorted(deps[root])))]
+        index[root] = low[root] = counter[0]
+        counter[0] += 1
+        stack.append(root)
+        on.add(root)
+        while work:
+            v, it = work[-1]
+            advanced = False
+            for w in it:
+                if w not in index:
+                    index[w] = low[w] = counter[0]
+                    counter[0] += 1
+                    stack.append(w)
+                    on.add(w)
+                    work.append((w, iter(sorted(deps[w]))))
+                    advanced = True
+                    break
+                if w in on:
+                    low[v] = min(low[v], index[w])
+            if advanced:
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[v])
+            if low[v] == index[v]:
+                comp = []
+                while True:
+                    w = stack.pop()
+                    on.discard(w)
+                    comp.append(w)
+                    if w == v:
+                        break
+                out.append(sorted(comp))
+    return out
+
+
 def file_order(graph, paths):
-    """Topological order of files, dependencies (providers) first. Returns (order, cycles)."""
+    """Order files providers first. Returns (order, cycles) where cycles are real dependency cycles (SCCs > 1)."""
     paths = sorted(set(p for p in paths if p))
     pset = set(paths)
     deps = defaultdict(set)
@@ -21,24 +64,30 @@ def file_order(graph, paths):
         dp = graph.nodes.get(e["dst"], {}).get("path")
         if sp in pset and dp in pset and sp != dp:
             deps[sp].add(dp)
-    indeg = {p: len(deps[p]) for p in paths}
+    comps = _sccs(paths, deps)
+    comp_of = {p: i for i, c in enumerate(comps) for p in c}
+    cdeps = defaultdict(set)
+    for p in paths:
+        for d in deps[p]:
+            if comp_of[p] != comp_of[d]:
+                cdeps[comp_of[p]].add(comp_of[d])
     users = defaultdict(set)
-    for p, ds in deps.items():
+    for c, ds in cdeps.items():
         for d in ds:
-            users[d].add(p)
-    ready = sorted(p for p in paths if indeg[p] == 0)
+            users[d].add(c)
+    indeg = {i: len(cdeps[i]) for i in range(len(comps))}
+    ready = sorted((i for i in indeg if indeg[i] == 0), key=lambda i: comps[i][0])
     order = []
     while ready:
-        p = ready.pop(0)
-        order.append(p)
-        for u in sorted(users[p]):
+        i = ready.pop(0)
+        order.extend(comps[i])
+        for u in users[i]:
             indeg[u] -= 1
             if indeg[u] == 0:
                 ready.append(u)
-        ready.sort()
-    rest = [p for p in paths if p not in order]
-    cycles = [rest] if rest else []
-    return order + rest, cycles
+        ready.sort(key=lambda i: comps[i][0])
+    cycles = [c for c in comps if len(c) > 1]
+    return order, cycles
 
 
 def plan(graph, cs, contracts, files_agg, external, state):
@@ -58,8 +107,8 @@ def plan(graph, cs, contracts, files_agg, external, state):
                  "Migrate callers, providers before consumers: " + (", ".join(order[:15]) or "no callers found in this repository")
                  + (" ..." if len(order) > 15 else ""),
                  "Remove the old form in a later change, after callers (and any external consumers) have moved."]
-        if cycles:
-            steps.append("These callers form a dependency cycle and must change together: " + ", ".join(cycles[0][:10]))
+        for cyc in cycles[:3]:
+            steps.append("These callers form a dependency cycle and must change together: " + ", ".join(cyc[:10]))
         if any(x["surface"] == "package_export" for x in external):
             steps.append("Published package exports are affected: follow a deprecation period and a major version bump.")
         add("compatibility_first", "Introduce breaking interface changes compatibility-first.", steps,
@@ -95,8 +144,8 @@ def plan(graph, cs, contracts, files_agg, external, state):
         order, cycles = file_order(graph, changed)
         if len(order) > 1:
             steps = ["Review and land changes in this order (providers first): " + ", ".join(order[:20])]
-            if cycles:
-                steps.append("Cycle among changed files (land together): " + ", ".join(cycles[0][:10]))
+            for cyc in cycles[:3]:
+                steps.append("Cycle among changed files (land together): " + ", ".join(cyc[:10]))
             add("provider_first", "Order the changed files so dependencies land before their users.", steps,
                 "%d changed files with dependencies between them" % len(changed), [])
     rollback = []

@@ -65,7 +65,7 @@ def _js_param_items(o, n):
     if not o or not n or o.get("text") == n.get("text"):
         return []
     if n.get("required", 0) > o.get("required", 0):
-        return [("potentially_breaking", "required parameters %d -> %d" % (o.get("required", 0), n.get("required", 0)))]
+        return [("breaking", "required parameters %d -> %d" % (o.get("required", 0), n.get("required", 0)))]
     if n.get("count", 0) < o.get("count", 0):
         return [("potentially_breaking", "parameters %d -> %d" % (o.get("count", 0), n.get("count", 0)))]
     return [("informational", "parameter list changed")]
