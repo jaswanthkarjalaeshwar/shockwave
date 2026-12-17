@@ -194,7 +194,7 @@ Languages and files:
 * Windows 11 with Python 3.13 and 3.14: the full suite of 108 tests passes.
 * Codex CLI 0.178 and OpenCode 2.2.7: live runs on 16 December 2026 passed. In both runs the agent picked the skill on its own and reported the same dependents and risk as a direct run. Details are in `docs/evaluation/runtime-tests.md`.
 * Claude Code: not tested live yet.
-* Linux and macOS in CI: the GitHub Actions workflow is defined and has not run yet.
+* Linux and macOS and Windows in CI: the GitHub Actions workflow passes on Ubuntu with Python 3.10 and 3.12 and 3.14 and on macOS and Windows with Python 3.13.
 
 ## Status
 

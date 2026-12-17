@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: 2026-12-16. Version 0.1.0 (unreleased). Local repository only: no remote, nothing pushed.
+Last updated: 2026-12-16. Version 0.1.0 (early release). Published at github.com/jaswanthkarjalaeshwar/blast-radius.
 
 ## Current state
 
@@ -71,7 +71,7 @@ mutation evaluation 4 of 4 detected.
 
 ## Not executed
 
-- CI (no remote): Linux, macOS and Python 3.10 to 3.12 untested.
+- None for CI: the first GitHub Actions run (50030435434) passed every job.
 - Live agent runs and the activation, workflow, baseline and cross-model evaluations.
 - `skills-ref validate` (the bundled validator mirrors its checks).
 
