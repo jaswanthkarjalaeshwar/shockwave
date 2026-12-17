@@ -175,7 +175,7 @@ Languages and files:
 * Everything runs on your machine. No network. No telemetry. No uploads.
 * It reads only the repository you name. It refuses your home folder and never follows links out of the repository.
 * It never reads `.env` files or key files or credential folders like `.ssh` and `.aws`.
-* It never runs your code or your tests or your git hooks. Git is used only to read stored history and file lists. It never reads your source files so filter programs from a hostile repository cannot run.
+* It never runs your code or your tests or your git hooks. Git is used only to read stored history and file lists. Git never touches your working files so filter programs from a hostile repository cannot run.
 * Secrets in quoted lines are masked before they reach a report. Masking is best effort.
 * Text inside your code is treated as data. If a comment tries to give the agent instructions BlastRadius flags it and does nothing with it.
 
@@ -191,8 +191,9 @@ Languages and files:
 
 ## Tested on
 
-* Windows 11 with Python 3.13 and 3.14: the full suite of 103 tests passes.
-* Claude Code and Codex and OpenCode: live runs are pending.
+* Windows 11 with Python 3.13 and 3.14: the full suite of 108 tests passes.
+* Codex CLI 0.178 and OpenCode 2.2.7: live runs on 16 December 2026 passed. In both runs the agent picked the skill on its own and reported the same dependents and risk as a direct run. Details are in `docs/evaluation/runtime-tests.md`.
+* Claude Code: not tested live yet.
 * Linux and macOS in CI: the GitHub Actions workflow is defined and has not run yet.
 
 ## Status
