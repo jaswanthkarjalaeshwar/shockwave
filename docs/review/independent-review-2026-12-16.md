@@ -493,3 +493,46 @@ Item 2 (core minimum) and item 4 (security boundary tests) move from partly met 
 scope. Item 2 is partly met again because of N1. Item 5 (invalid inputs) is now met. Item 6 (evidence-backed
 output) stays partly met because of N2. Item 12 (no known critical defect) is now met: no critical finding is
 open. Release readiness still needs N1 and N2 fixed, as both are high.
+
+### Final check (2026-12-17)
+
+Tree: `f34286e` (N1/N2 fixes) on top of release prep `604448d`, `faa1f05`, `52824ee`, with the working tree
+clean. `python -m unittest discover -s tests -t .` on Python 3.14.4: **108 tests, OK** (209 s, slowed by my
+concurrent runs). Python 3.13 was not re-run.
+
+- **N1: resolved.**
+  - A clean sparse checkout (`sparse-checkout set pkg`, `git status` empty) reports 0 changed files in
+    `--worktree` and `--unstaged`. It adds the note "12 index entr(y/ies) are skip-worktree (sparse checkout);
+    like git, their working-tree state was not compared", in both JSON and Markdown.
+  - An in-cone edit in the same clone is still reported (`pkg/core.py` modified, contract finding).
+  - A file marked assume-unchanged or skip-worktree and then edited on disk is not compared, which is git's
+    own behaviour. It is flagged only by a count note ("1 file(s) are marked assume-unchanged ... not
+    compared"), while the headline says 0 files and the state is `complete`. See F3.
+- **N2: resolved.**
+  - Every shape that leaked earlier is now `[REDACTED]` end to end in analyze JSON, full Markdown, `symbols`
+    and `graph`: `os.environ.get("DB_PASSWORD", ...)`, `os.getenv("DB_PW", ...)`, `Basic`, Slack webhook path,
+    `"X-Api-Key"`, `process.env.X || "..."`, `curl -u`, Dockerfile `ENV KEY value` and `get("...")` on a
+    keyword line. `run_secrets.py` and `run_secrets2.py` report no leaks.
+  - Fresh shapes are also redacted: TOML `[database] password = ...` and `[service] api_token = ...`, a bearer
+    token split as `"Bearer " + "..."`, and keyword arguments `api_key=`, `token=` and `password=`.
+  - Readability: 11 of 12 ordinary sample lines are unchanged, including URLs with query strings,
+    `password=None`, `os.environ.get("DB_PASSWORD")`, `TOKEN_TTL_SECONDS = 3600`, `form.fields["password"]`
+    and `git clone https://...`.
+
+Remaining items (none critical or high):
+
+- **F1 (medium).** Provider token formats outside the CONVENTIONS list leak when assigned to a neutral name:
+  `npm_`, `glpat-`, `hf_`, `SG.`, `pypi-`, `dop_v1_` and `shpat_`. `NPM = "npm_..."` reached analyze JSON,
+  Markdown and `symbols`. A tuple `auth = ("admin", "<pw>")` also leaks. Fix: add prefix rules for these
+  families. Consider redacting long mixed-case-and-digit literals (32 or more characters, high entropy)
+  regardless of the name.
+- **F2 (low).** Over-redaction on keyword lines: `raise ValueError("missing api key")` becomes
+  `ValueError("[REDACTED]")`. Fix: only mask literals that look like secrets (no spaces, 8 or more characters,
+  or high entropy).
+- **F3 (low).** Edited assume-unchanged or skip-worktree files are counted but not named. Reading them through
+  the path guard is safe. Fix: list the paths, compare them with the index blob, and say "differs on disk (not
+  analysed)", with `partial`, when one does.
+
+**Final verdict: all 2 critical, 2 high, 4 medium and 8 low original findings, plus N1 and N2, are resolved.
+No critical or high issue remains open from this review. F1 (medium) is worth fixing before relying on
+redaction for shared reports.**

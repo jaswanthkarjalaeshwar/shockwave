@@ -198,7 +198,7 @@ Languages and files:
 
 ## Status
 
-Early release: version 0.1.0. An independent review found two critical and two high issues. All of them are fixed with regression tests and a second review is in progress. The review is in `docs/review/`. Expect rough edges and tell me about them.
+Early release: version 0.1.0. An independent review found two critical and two high issues. All of them are fixed with regression tests and a second review confirmed the fixes. The review is in `docs/review/`. Expect rough edges and tell me about them.
 
 ## For developers
 
