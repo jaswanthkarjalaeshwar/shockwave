@@ -35,4 +35,8 @@ Bump `ADAPTER_VERSION` whenever extracted facts change; the cache keys on it.
 
 ## Commit messages
 
-Imperative mood, one topic per commit. No generated attribution trailers.
+Imperative mood, one topic per commit.
+
+## License
+
+By contributing you agree that your contributions are licensed under the MIT license in `LICENSE`.

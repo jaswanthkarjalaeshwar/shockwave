@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.1.0] - Unreleased
 
+Released under the MIT license.
+
 ### Security
 
 - `--worktree` and `--unstaged` no longer run any git command that reads working-tree content;

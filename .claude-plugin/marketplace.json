@@ -1,6 +1,8 @@
 {
   "name": "blast-radius-skills",
-  "owner": { "name": "BlastRadius maintainers" },
+  "owner": {
+    "name": "Jaswanth Karjala Eshwar"
+  },
   "description": "BlastRadius: deterministic change-impact analysis as an Agent Skill.",
   "plugins": [
     {
