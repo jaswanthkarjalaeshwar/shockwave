@@ -27,9 +27,11 @@
 - Subprocesses: git only, argv lists, no shell, timeouts, output byte caps.
 - No network access. No `eval`/`exec` of analysed content; Python source is parsed with `ast`.
 - Report text from the repository is sanitized: control, bidirectional, zero-width and tag
-  characters removed; secret-like values redacted (token formats anywhere in a line, values
-  assigned to names containing password, secret, token, key or credential in code, JSON,
-  `.env`, YAML and Dockerfile forms, AWS secret keys); excerpts capped at 240 characters and
+  characters removed; secret-like values redacted: token formats anywhere in a line; values
+  assigned to names containing password, secret, token, key or credential (code, JSON, `.env`,
+  YAML, Dockerfile `ENV`); every other string literal of six or more characters on any line that
+  names a secret (env var defaults, headers, call arguments); Basic auth, `curl -u`, webhook URLs,
+  secret query parameters and AWS secret keys; excerpts capped at 240 characters and
   marked `untrusted`. Values of sensitive configuration keys are never hashed. Markdown output
   places repository strings in code spans. Redaction is pattern-based and can miss formats.
 

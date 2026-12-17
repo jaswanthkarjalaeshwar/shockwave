@@ -77,6 +77,17 @@ def compute(git, root, mode, excludes, max_file_bytes, max_total_bytes):
         base = git.index_entries()
         listing = {rel for rel, _sha, _size in base}
     base_map = {rel: sha for rel, sha, _size in base}
+    # Honour git's own index flags: skip-worktree (sparse checkout) and assume-unchanged entries are not
+    # compared with the working tree, exactly as git does. In --worktree mode a staged change to such an
+    # entry (index differs from HEAD) is still reported, using the index blob.
+    flags = git.index_flags()
+    frozen = {rel for rel, f in flags.items() if f["skip_worktree"] or f["assume_unchanged"]}
+    info["skip_worktree"] = sum(1 for f in flags.values() if f["skip_worktree"])
+    info["assume_unchanged"] = sum(1 for f in flags.values() if f["assume_unchanged"] and not f["skip_worktree"])
+    index_sha = {}
+    if mode == "worktree" and frozen:
+        index_sha = {rel: sha for rel, sha, _size in git.index_entries()}
+    staged_frozen = []
 
     def excluded(rel):
         reason = sensitive_reason(rel) or path_exclusion(rel)
@@ -93,6 +104,10 @@ def compute(git, root, mode, excludes, max_file_bytes, max_total_bytes):
         if reason:
             if reason in ("credential_store", "credential_file", "key_material", "env_file"):
                 info["skipped_sensitive"] += 1
+            continue
+        if rel in frozen:
+            if mode == "worktree" and rel in index_sha and index_sha[rel] != base_map.get(rel):
+                staged_frozen.append(rel)
             continue
         st = root.lstat(rel)
         exists = st is not None and stat.S_ISREG(st.st_mode) and not is_link_stat(st)
@@ -123,9 +138,22 @@ def compute(git, root, mode, excludes, max_file_bytes, max_total_bytes):
     if info["not_compared"]:
         info["partial"].append("%d tracked file(s) could not be compared with the working tree (too large or "
                                "unreadable)" % len(info["not_compared"]))
-    wanted = sorted({base_map[r] for r in modified + deleted})
+    wanted = sorted({base_map[r] for r in modified + deleted} | {base_map[r] for r in staged_frozen if r in base_map}
+                    | {index_sha[r] for r in staged_frozen})
     blobs = git.read_objects(wanted, max_file_bytes, max_total_bytes) if wanted else {}
     diffs = []
+    for rel in staged_frozen:
+        new = blobs.get(index_sha[rel])
+        if rel not in base_map:
+            diffs.append(_filediff("added", None, rel))
+            continue
+        old = blobs.get(base_map[rel])
+        if old is None or new is None:
+            fd = _filediff("modified", rel, rel)
+            fd.binary = True
+            diffs.append(fd)
+        elif _norm(old) != _norm(new):
+            diffs.append(_filediff("modified", rel, rel, old, new))
     for rel in modified:
         old = blobs.get(base_map[rel])
         new = new_data[rel]
@@ -204,6 +232,12 @@ def compute(git, root, mode, excludes, max_file_bytes, max_total_bytes):
         info["notes"].append("%d changed file(s) carry a git filter attribute (for example LFS); they were compared as "
                              "stored bytes without running the filter: %s" % (len(info["filtered_paths"]),
                                                                                 ", ".join(info["filtered_paths"][:5])))
+    if info["skip_worktree"]:
+        info["notes"].append("%d index entr(y/ies) are skip-worktree (sparse checkout); like git, their working-tree "
+                             "state was not compared and they are not indexed from disk" % info["skip_worktree"])
+    if info["assume_unchanged"]:
+        info["notes"].append("%d file(s) are marked assume-unchanged in the index; like git, their working-tree "
+                             "content was not compared" % info["assume_unchanged"])
     if info["eol_only"]:
         info["notes"].append("%d file(s) differ from git's copy only in line endings and were treated as unchanged"
                              % info["eol_only"])

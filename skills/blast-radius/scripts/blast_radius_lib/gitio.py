@@ -361,6 +361,23 @@ class Git:
             out.append((rel, parts[1].decode("ascii"), -1))
         return out
 
+    def index_flags(self):
+        """Index entry flags from ``git ls-files -v -z`` (index only; reads no working-tree content).
+
+        Returns {root_rel_path: {"skip_worktree": bool, "assume_unchanged": bool}}.
+        """
+        res = self.run(["ls-files", "-v", "-z"])
+        out = {}
+        for raw in res.stdout.split(b"\x00"):
+            if len(raw) < 3 or raw[1:2] != b" ":
+                continue
+            tag = chr(raw[0])
+            rel = self.to_root_rel(raw[2:].decode("utf-8", "surrogateescape"))
+            if rel is None:
+                continue
+            out[rel] = {"skip_worktree": tag in "Ss", "assume_unchanged": tag.islower()}
+        return out
+
     def check_attr(self, rels, attrs=("filter",)):
         """Attribute values for root-relative paths. Reads attributes only; runs no filter."""
         out = {}

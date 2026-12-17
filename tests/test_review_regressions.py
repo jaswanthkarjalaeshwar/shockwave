@@ -453,3 +453,88 @@ class LowFindingTests(unittest.TestCase):
         write_files(repo, {"db.py": "DSN = 'postgres://admin:pw@db:5432/app'\nADMIN_URL = 'https://admin:x@example.invalid/'\n"})
         _c, r = analyze(["analyze", "--repo", repo, "--worktree"])
         self.assertFalse([s for s in r["security_events"] if s["kind"] == "untrusted_instruction_observed"])
+
+
+class N1IndexFlagTests(unittest.TestCase):
+    """N1: sparse checkouts (skip-worktree) and assume-unchanged entries are not deletions or edits."""
+
+    FILES = {"pkg/__init__.py": "", "pkg/core.py": "def helper():\n    return 1\n",
+             "app/__init__.py": "", "app/main.py": "from pkg.core import helper\n\n\ndef main():\n    return helper()\n",
+             "app/util.py": "def util():\n    return 2\n", "setup.cfg": "[metadata]\nname = demo\n"}
+
+    def test_clean_sparse_checkout_reports_no_changes(self):
+        repo = make_repo(dict(self.FILES))
+        git_init(repo)
+        git(repo, "sparse-checkout", "set", "pkg")
+        self.assertFalse(os.path.exists(os.path.join(repo, "app", "main.py")))
+        for mode in ("--worktree", "--unstaged"):
+            code, r = analyze(["analyze", "--repo", repo, mode])
+            self.assertEqual(code, 0, mode)
+            self.assertEqual(r["changes"]["files"], [], mode)
+            self.assertFalse([f for f in r["findings"] if f["category"] in ("broken_reference", "contract_change")], mode)
+            self.assertTrue(any("skip-worktree" in x for x in r["execution"]["limitations"]), mode)
+        write_files(repo, {"pkg/core.py": "def helper():\n    return 3\n"})
+        _c, r = analyze(["analyze", "--repo", repo, "--worktree"])
+        self.assertEqual({f["path"]: f["status"] for f in r["changes"]["files"]}, {"pkg/core.py": "modified"})
+
+    def test_assume_unchanged_is_honoured_and_noted(self):
+        repo = make_repo(dict(self.FILES))
+        git_init(repo)
+        git(repo, "update-index", "--assume-unchanged", "app/util.py")
+        write_files(repo, {"app/util.py": "def util():\n    return 99\n"})
+        _c, r = analyze(["analyze", "--repo", repo, "--worktree"])
+        self.assertEqual(r["changes"]["files"], [])
+        self.assertTrue(any("assume-unchanged" in x for x in r["execution"]["limitations"]))
+
+
+class N2NamedSecretTests(unittest.TestCase):
+    """N2: values on lines that name a secret are masked whatever the syntax; value patterns cover auth shapes."""
+
+    def shapes(self):
+        return [
+            ('DB = os.environ.get("DB_PASSWORD", "%s")', _fake("EnvDefault", "S3cret11")),
+            ('fallback_pw = os.getenv("DB_PW", "%s")', _fake("G3tenv", "S3cretValue7")),
+            ('AUTH_HEADERS = {"Authorization": "Basic %s"}', _fake("dXNlcjpwYXNz", "d29yZDEyMw==")),
+            ('WEBHOOK = "https://hooks.slack.com/services/%s"', _fake("T0000AAAA/B0000BBBB/", "XyZ123abcDEF456")),
+            ('const pw = process.env.DB_PASSWORD || "%s";', _fake("JsDefault", "S3cret99")),
+            ('headers["X-Api-Key"] = "%s"', _fake("hdr", "Key4567890")),
+            ("curl -u admin:%s https://example.invalid/api", _fake("Curl", "S3cret55")),
+            ("ENV API_KEY %s", _fake("dockerKey", "123456789")),
+            ('secret_value = get("%s")', _fake("GetCall", "S3cret77")),
+            ('DISCORD = "https://discord.com/api/webhooks/123456789012345678/%s"', _fake("AbCdEf_Gh", "IjKl-MnOp")),
+            ('url = "https://api.example.invalid/v1?limit=5&token=%s"', _fake("qs", "Secret123456")),
+        ]
+
+    def test_reviewer_shapes_are_masked(self):
+        from blast_radius_lib.sanitize import excerpt, redact
+        for template, value in self.shapes():
+            line = template % value
+            self.assertNotIn(value, redact(line)[0], template)
+            self.assertNotIn(value, excerpt(line)["text"], template)
+
+    def test_false_positive_guards(self):
+        from blast_radius_lib.sanitize import redact
+        for text in ('raise ValueError("invalid token supplied")', 'token_type = "bearer"',
+                     'password_field = form.get("password")', '@app.route("/api/tokens")', 'name = "Ada Lovelace"',
+                     "Basic authentication is required for this endpoint", 'log.info("password reset requested")',
+                     'tokenizer = Tokenizer("default-model")', 'secretary = Person("Grace Hopper")'):
+            self.assertEqual(redact(text)[0], text)
+
+    def test_env_read_lines_do_not_leak_into_reports(self):
+        env_default = _fake("EnvDefault", "S3cret11")
+        basic = _fake("dXNlcjpwYXNz", "d29yZDEyMw==")
+        hook = _fake("https://hooks.slack.com/services/", "T0000AAAA/B0000BBBB/XyZ123abcDEF456")
+        settings = ('import os\n\nDB = os.environ.get("DB_PASSWORD", "%s")\nAUTH_HEADERS = {"Authorization": "Basic %s"}\n'
+                    'WEBHOOK = "%s"\n\n\ndef conn():\n    return DB\n' % (env_default, basic, hook))
+        repo = make_repo({"settings.py": settings, "use.py": "from settings import conn\n\n\ndef run():\n    return conn()\n"})
+        outputs = []
+        for args in (["analyze", "--repo", repo, "--files", "settings.py", "--format", "json"],
+                     ["analyze", "--repo", repo, "--files", "settings.py", "--detail", "full"],
+                     ["symbols", "--repo", repo, "--query", "AUTH_HEADERS", "--format", "json"],
+                     ["symbols", "--repo", repo, "--query", "WEBHOOK", "--format", "json"]):
+            code, out, _err = run_inproc(args)
+            self.assertEqual(code, 0, args)
+            outputs.append(out)
+        blob = "\n".join(outputs)
+        for value in (env_default, basic, hook[len("https://hooks.slack.com/services/"):]):
+            self.assertNotIn(value, blob)

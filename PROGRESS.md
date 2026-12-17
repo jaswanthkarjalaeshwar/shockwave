@@ -9,8 +9,11 @@ Last updated: 2026-12-16. Version 0.1.0 (unreleased). Local repository only: no 
   4 medium and 8 low findings. All 16 are fixed, each with a regression test built from the
   reviewer's reproduction (`tests/test_review_regressions.py`); every new reproduction test was
   run against the pre-fix code and failed there, except the guards noted below.
-- Release readiness: **early release**. The fixes are being re-verified and live agent tests are
-  pending. No known open critical or high defect.
+- Re-verification (appended to the review file): all 16 original findings confirmed fixed; two new
+  high findings (N1 sparse checkout reported as deletions, N2 residual redaction gaps) are fixed
+  with regression tests; N3 (slower working-tree path) is recorded as a known limitation.
+- Release readiness: **early release**. Live agent tests and CI are pending. No known open
+  critical or high defect.
 
 ## Review findings and status
 
@@ -32,6 +35,9 @@ Last updated: 2026-12-16. Version 0.1.0 (unreleased). Local repository only: no 
 | L6 | Proposal not scanned for instruction-like text | Fixed | `6388418` |
 | L7 | `admin:` inside URLs flagged as instructions | Fixed: URLs removed before matching | `6388418` |
 | L8 | TS higher required arity only "potentially breaking" | Fixed: breaking (support stays heuristic) | `6388418` |
+| N1 | Clean sparse checkout reported as deletions (regression from C1) | Fixed: skip-worktree and assume-unchanged entries honoured via `git ls-files -v`; staged changes to them still reported | this round |
+| N2 | Secrets in env-read defaults, headers, `curl -u`, `ENV KEY value`, webhook URLs | Fixed: line-level name-based masking plus value patterns, with false-positive guards | this round |
+| N3 | Working-tree path about 1.7 times slower on 6,001 files | Known limitation (below) | n/a |
 
 Not adopted from the reviewer's suggestions, with reasons: passing `-c filter.<name>.clean=`
 overrides (unnecessary once no git command reads working-tree content, and empty-value
@@ -49,8 +55,8 @@ Command (repository root): `python -m unittest discover -s tests -t .`
 
 | Date | Interpreter (Windows 11, git 2.51) | Result |
 |---|---|---|
-| 2026-12-16 | Python 3.14.4 | 103 tests, 0 failures, 0 errors (160 s) |
-| 2026-12-16 | Python 3.13.14 | 103 tests, 0 failures, 0 errors (150 s) |
+| 2026-12-17 | Python 3.14.4 | 108 tests, 0 failures, 0 errors (205 s) |
+| 2026-12-17 | Python 3.13.14 | 108 tests, 0 failures, 0 errors (178 s) |
 
 Tools on the same tree: `validate_skill` valid; `security_lint` 0 problems; `check_stdlib_only`
 0 problems (Python 3.10 grammar); `scan_secrets` 0 findings; `package_skill` two builds with
@@ -79,6 +85,13 @@ verification (revised after the review); 0006 working-tree diffs computed in Pyt
 
 - `--worktree`/`--unstaged` do not detect file mode (permission) changes; files with filter
   attributes (for example LFS) are compared as stored bytes. Both are noted in reports.
+- `--worktree`/`--unstaged` hash every tracked file instead of trusting cached stat data, so they
+  are slower than git on large repositories (about 1.7 times the earlier `git diff` path on a
+  6,001-file test repository). A stat-based fast path is a possible future improvement.
+- Files outside a sparse-checkout cone are not indexed from disk, so dependents inside them are
+  not reported (noted in the report).
+- Name-based redaction masks some harmless literals on lines that mention secrets (for example a
+  URL assigned to `TOKEN_URL`); this errs on the side of not leaking.
 - Values of sensitive configuration keys are not hashed, so a value-only change to such a key
   is not detected (additions and removals are).
 - JS/TS: no method-level symbols; Express/NestJS/FastAPI `include_router` prefixes not composed
@@ -93,6 +106,6 @@ Skill `skills/blast-radius/`; tests `tests/` (review regressions in
 
 ## Resume instructions
 
-1. Run the suite (expect the counts above) and the four tools in `tools/`.
+1. Run the suite (expect 108 passing) and the four tools in `tools/`.
 2. Maintainer: finish the re-verification of the review fixes, run live agent tests on Claude
    Code, Codex and OpenCode, then run CI on the public repository and update COMPATIBILITY.md.

@@ -385,3 +385,111 @@ Scripts and fixtures used for this review are in the reviewer scratch folder (no
 `run_paths.py`, `run_robust.py` (M1, M3, L5), `run_perf.py` (M4, performance), plus the diff files
 `rm_other_U3.diff` and `rm_other_U0.diff` (C2). Every finding above includes the command and the observed
 output, so it can be re-created without them.
+
+## Re-verification (2026-12-16)
+
+Scope: commits `a8869f8` through `3447900`, re-tested by the same reviewer against fresh fixtures and the
+original reproductions. At the time of these runs the working tree also held uncommitted edits by the maintainer. One of them is a code change: `gitio.py` drops `APPDATA`/`LOCALAPPDATA` from git's environment
+allowlist, which cannot weaken the hardening. The others relicense to MIT and change README/SKILL.md
+wording. None touch `wtdiff.py`, `sanitize.py`, `linker.py` or `diffparse.py`, so the results below are not
+affected. The licence change itself was not reviewed. Test suite: not re-run by me (the maintainer reports
+103 passing).
+
+**Verdict: both critical findings are fixed. No critical issue remains. Two new high findings block release:
+N1, a regression introduced by the C1 fix, and N2, a residual redaction gap. All 16 original findings
+verify as fixed. H1 is fixed for every reported shape, but N2 shows the same class of leak in other shapes.**
+
+### Per-finding status
+
+| Finding | Status | Evidence from this re-run |
+|---|---|---|
+| C1 filter drivers execute | Fixed | 12 hostile repos x 8 commands (`analyze --worktree/--unstaged/--staged/--base/--files`, `dependents`, `graph`, `symbols`): zero markers. Plain git fired every positive control. Covered: the 3 original bypasses (untracked `.gitattributes`, `[filter "EVIL"]`, 1.38 MB `.gitattributes`) and 5 new variants (filter defined through `include.path`; macro `[attr]m filter=evil` used from `sub/.gitattributes`; `core.attributesFile`; long-running `filter.evil.process`; `.git/info/attributes`). Also re-confirmed: fsmonitor, textconv, diff command, external diff and pager. Design checked in `wtdiff.py`: no git command reads working-tree content in these modes. |
+| C2 unapplied deletion shown as implemented | Fixed | `rm_other_U3.diff` and `rm_other_U0.diff`, unapplied: `proposed`, `other` `removed`, breaking "public function removed", broken ref `pkg/other_user.py::go`, risk elevated 8. Applied: `implemented` with the same removal. `compare-options A=rm_helper.diff B=rm_other_U3.diff`: both `proposed`, B elevated 8. |
+| H1 secrets in reports | Fixed for the reported shapes | `DB_PASSWORD = "[REDACTED]"`, `AWS_SECRET_ACCESS_KEY = "[REDACTED]"`, `"token[REDACTED:github_token]"`. No leak in analyze JSON, full Markdown, graph or symbols. Fresh shapes also redacted: camelCase `dbPassword`, dict key `{"password": ...}`, call kwarg `password="..."`, JSON `"apiKey"`, TS `SESSION_SECRET`, unquoted `export DB_PASSWORD=` and YAML `password:`. Residual leaks: see N2. |
+| H2 package `__init__` dependents | Fixed | `dependents --target pkg/__init__.py`: all 13 hand-derived dependents present (earlier missing: `pkg/other_user.py`, `app/cyc_b.py`, `tests/test_core.py`, `pkg/sub/deep.py`, plus their transitive dependents). The two extras, `pkg/core.py` and `pkg/sub/__init__.py`, are correct under Python package semantics. |
+| M1 skipped/unparsable files leave `complete` | Fixed | `fx/bigimp`: `partial`, "1 Python/JS file(s) exceed --max-file-bytes ... their imports are unknown", importer listed in uncertainties. `--max-file-bytes 0` and `-5`: exit 2, usage error. |
+| M2 dynamic imports dropped | Fixed | Changing an unrelated file still lists `('dynamic_import', 'app/dyn.py')`. |
+| M3 malformed diffs `complete` | Fixed | garbage: exit 4 `failed` "input is not a unified diff". Truncated and inflated hunks: `partial` with `diff_malformed`. Empty diff: `partial`, status unverifiable. |
+| M4 `impact.nodes` capped | Fixed | 6,001-file repo: 11,998 nodes plus `nodes_total`. |
+| L1 false cycles | Fixed | "These callers form a dependency cycle ...: app/cyc_a.py, app/cyc_b.py" (`app/top.py` gone). |
+| L2 test wording | Fixed | "`tests/test_main.py`: reaches helper transitively (3 hops)". |
+| L3 temp-dir leak | Fixed | A blocked run (missing base) adds 0 `br-nohooks-*` dirs. |
+| L4 junction `--files` | Fixed | Exit 3 `blocked`, `boundary_refused` event. |
+| L5 partial output write | Fixed | Fresh `--json-out` plus existing `--md-out`: exit 2, JSON not written. |
+| L6 proposal not scanned | Fixed | `untrusted_instruction_observed` / `ignored` for the proposal text. |
+| L7 DSN false positive | Fixed | No `fake_authority` event for `postgres://admin:...`. |
+| L8 TS arity severity | Fixed | `required parameters 2 -> 3` is now `breaking`. |
+
+Test changes: the old `test_filter_driver_blocks_worktree_but_not_staged` asserted only "blocked" for one
+tracked lower-case filter. Its replacement, `test_filter_driver_never_runs_in_any_mode`
+(`tests/test_scenarios.py`), is genuinely stronger. It runs `--worktree`, `--unstaged` and `--staged`,
+asserts after each that the marker does not exist and that the event is `flagged`, and asserts the impact set
+is still `{"b.py"}`. `tests/test_review_regressions.py` adds dedicated cases for untracked, upper-case,
+over-1-MiB, nested and info attributes, CRLF-only differences, end-of-file deletions, compare-options and
+redaction. Those tests do not cover the gaps in N1 and N2 below.
+
+No regression for ordinary changes: I rebuilt `fx/py` and `fx/js`, repeated the original edits, and compared
+with the reports saved before the fixes. Impact files, classes and depths, changed symbols, changed files and
+associated tests are identical for both. The only differences are intended. Python risk went from 7 to 8
+because `unknown_external` now counts the non-literal `__import__` (M2). The TS contract went from
+`potentially_breaking` to `breaking` (L8). `--staged` and `--worktree` give the same impact. An uncommitted
+`git mv` is reported `renamed`, matching git's `R100`, with the same 15 broken references as before. An
+`autocrlf=true` checkout with CRLF in the working tree reports only the one really edited file.
+
+### New findings
+
+#### N1 (high, regression from the C1 fix). A clean sparse checkout is reported as mass deletion with breaking-change findings
+
+- Where: `skills/blast-radius/scripts/blast_radius_lib/wtdiff.py:99-100`. A base entry (HEAD tree or index)
+  whose file is absent from the working tree is recorded as `deleted`. The skip-worktree bit is never
+  consulted, so files outside the sparse-checkout cone count as deleted. `git diff` used to apply that rule
+  itself.
+- Reproduction: `git clone --no-checkout fx/py fx/py_sparse; git sparse-checkout set pkg; git checkout main`
+  (`git status --porcelain` is empty). Then `analyze --repo fx/py_sparse --worktree` and `--unstaged` give
+  exit 0, `complete`, 12 changed files, all `deleted` (`app/__init__.py`, `app/cyc_a.py`, ...), with findings
+  `('high', 'contract_change', 'export contract change on app/main.py::main: public function removed')` and more.
+  The pre-fix code (`git archive 36e4836`) on the same clone reports 0 changed files.
+- Why high: sparse checkouts are a standard way to work in large monorepos, which MISSION section 8 names as
+  a scenario. Users there get fabricated breaking removals and a raised risk band from an unchanged tree.
+- Fix: read `git ls-files -t -z` (tag `S` = skip-worktree; this only lists the index and runs nothing) and
+  treat skip-worktree paths as unchanged in both modes. In `--worktree`, also do this for HEAD entries whose
+  index entry has the bit. Consider honouring assume-unchanged (`git ls-files -v`, lower-case tags) the same
+  way, or note the difference. Add a sparse-checkout regression test.
+
+#### N2 (high). Redaction still misses secret literals that are not the value of a secret-named assignment; env-read lines reach normal reports
+
+- Where: `skills/blast-radius/scripts/blast_radius_lib/sanitize.py` (the assignment rules key on the name being
+  assigned; `bearer` is the only auth-scheme rule; nothing covers webhook URLs).
+- Reproduction (values built at runtime, `run_secrets2.py`, plus a `sanitize.excerpt` probe):
+  ```
+  fx/secrets3/settings.py: DB = os.environ.get("DB_PASSWORD", "EnvDefaultS3cret11")
+  analyze --repo fx/secrets3 --files settings.py --format json
+    -> evidence `definition` settings.py:3 and `env_read` settings.py:3 both quote the literal unredacted
+  analyze --repo fx/secrets2 --symbol svc.py::connect -> env_read svc.py:8 'fallback_pw = os.getenv("DB_PW", "G3tenvS3cretValue7")'
+  symbols AUTH_HEADERS -> 'AUTH_HEADERS = {"Authorization": "Basic dXNlcjpwYXNzd29yZDEyMw=="}'
+  symbols WEBHOOK      -> 'WEBHOOK = "https://hooks.slack.com/services/T0000AAAA/B0000BBBB/XyZ123..."'
+  sanitize.excerpt also leaves: process.env.DB_PASSWORD || "<literal>"; headers["X-Api-Key"] = "<literal>";
+    curl -u admin:<literal>; Dockerfile `ENV API_KEY <literal>`; secret_value = get("<literal>")
+  ```
+- Why high, as H1 was: env-read lines are emitted as evidence by design (`env_read` edges), so the
+  `os.environ.get("X_PASSWORD", "dev-default")` shape, common in settings modules, reaches ordinary reports.
+  The documents still say secrets are redacted.
+- Fix: trigger on the line rather than the assignment shape. When a line mentions a secret keyword anywhere,
+  including inside a string such as an env var or header name, redact every other string literal of 6 or more
+  characters on that line. Add rules for `Basic <base64>`, `-u user:pass`, Slack/Discord-style webhook URLs
+  and the Dockerfile `ENV KEY value` form. Add these shapes to `tests/test_review_regressions.py`.
+
+#### N3 (low). The working-tree path is about 1.7 times slower on large repositories
+
+- Back to back on the 6,001-file generated repository (`analyze --worktree`, summary Markdown): fixed code
+  43 s and 44 s, pre-fix code 25 s. The full-JSON run took 143 s, against a default `--timeout` of 300 s.
+  When the budget is hit the status is honestly `partial`, so this is performance only.
+- Fix: as git does, skip hashing files whose size and mtime match the index entry. `git ls-files --debug`
+  exposes the cached stat data without reading working-tree content. Only read and hash candidates.
+
+### Updated definition-of-done items
+
+Item 2 (core minimum) and item 4 (security boundary tests) move from partly met to met for the original
+scope. Item 2 is partly met again because of N1. Item 5 (invalid inputs) is now met. Item 6 (evidence-backed
+output) stays partly met because of N2. Item 12 (no known critical defect) is now met: no critical finding is
+open. Release readiness still needs N1 and N2 fixed, as both are high.

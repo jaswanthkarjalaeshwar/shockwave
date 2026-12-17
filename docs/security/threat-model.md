@@ -35,7 +35,7 @@ commands.
 | Manipulated history (replace refs) | `GIT_NO_REPLACE_OBJECTS=1`; shallow clones detected | Yes |
 | Executing analysed code | Python parsed with `ast`; JS tokenized; no eval/exec/import of content | Yes (security_lint) |
 | Resource exhaustion (huge files, deep nesting, many files) | per-file/total byte caps, file and time budgets, depth cap, recursion guards; partial status | Yes |
-| Secrets in reports | redaction of token formats, assignment-style values (code, JSON, `.env`, YAML, Dockerfile) and AWS secret keys; no hashes of sensitive config values; 240-character excerpts | Yes, pattern-based (tests include false-positive guards) |
+| Secrets in reports | redaction of token formats, values of sensitive names (code, JSON, `.env`, YAML, Dockerfile), all other literals on lines that name a secret, Basic auth, `curl -u`, webhook URLs, secret query parameters, AWS secret keys; no hashes of sensitive config values; 240-character excerpts | Yes, pattern- and name-based (tests include false-positive guards) |
 | Prompt injection in comments, strings, proposals | sanitized excerpts marked untrusted; instruction-like text flagged as security event | Detection heuristic; following it is agent behaviour |
 | Trojan Source (bidi, zero-width) | stripped from excerpts; flagged in changed lines | Yes |
 | Markdown injection in names/paths | all repository strings in code spans with backticks neutralized | Yes |

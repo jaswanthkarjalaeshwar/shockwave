@@ -18,7 +18,7 @@ _BIDI = re.compile("[‪-‮⁦-⁩‎‏؜]")
 _ZERO_WIDTH = re.compile("[​-‍⁠﻿᠎]")
 _TAGS = re.compile("[\U000e0000-\U000e007f]")
 
-_NAME = (r"[A-Za-z0-9_\-]*?(?:password|passwd|pwd|passphrase|secret|token|api[_\-]?key|apikey|access[_\-]?key|"
+_NAME = (r"[A-Za-z0-9_\-]*?(?:password|passwd|pwd|passphrase|secret(?!ar)|token(?!i[sz])|api[_\-]?key|apikey|access[_\-]?key|"
          r"private[_\-]?key|client[_\-]?secret|credential|auth[_\-]?key|signing[_\-]?key|encryption[_\-]?key|"
          r"session[_\-]?key)[A-Za-z0-9_\-]*")
 _VALUE_CHARS = r"A-Za-z0-9_\-+/=.:@%!*~^$"
@@ -37,6 +37,13 @@ _SECRET_PATTERNS = [
     ("jwt", re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
     ("bearer_token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{16,}")),
     ("url_credentials", re.compile(r"(?i)\b([a-z][a-z0-9+.\-]{1,20}://)[^/\s:@'\"]{1,64}:[^/\s@'\"]{1,128}@")),
+    ("basic_auth", re.compile(r"(?i)\b(basic\s+)(?=[A-Za-z0-9+/]*[0-9+/=])[A-Za-z0-9+/]{8,}={0,2}")),
+    ("cli_user_password", re.compile(r"(?i)((?:^|\s)(?:-u|--user)[ =]+['\"]?[^\s:'\"]+:)([^\s'\"]+)")),
+    ("slack_webhook", re.compile(r"(?i)(https://hooks\.slack\.com/(?:services|workflows|triggers)/)[A-Za-z0-9/_\-]+")),
+    ("discord_webhook", re.compile(r"(?i)(https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/)[0-9]+/[A-Za-z0-9_\-]+")),
+    ("url_secret_param", re.compile(r"(?i)([?&](?:token|access_token|auth|key|api_key|apikey|secret|sig|signature|"
+                                    r"password|pwd|code)=)[^&\s'\"#]+")),
+    ("dockerfile_env_space", re.compile(r"(?im)^([ \t]*ENV[ \t]+" + _NAME + r"[ \t]+)(\S[^\n]*?)[ \t]*$")),
     ("aws_secret_key", re.compile(r"(?i)(aws.{0,30}?(?:secret|private).{0,30}?['\"=:\s])([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])")),
     # NAME = "value", NAME: 'value', "name": "value", name: str = "value" (value may contain spaces)
     ("assignment_quoted", re.compile(
@@ -110,6 +117,33 @@ def _keep(value):
     return value.strip().lower() in _NOT_SECRET or not value.strip()
 
 
+# A line that names a secret anywhere (variable, env var, dict key, header, call argument) has every other
+# string literal of six or more characters masked, whatever the quoting or spacing around it.
+_SENSITIVE_WORD = re.compile(
+    r"(?i)(passw(?:or)?d|passphrase|secret(?!ar)|token(?!i[sz])|api[_\-]?key|apikey|access[_\-]?key|private[_\-]?key|"
+    r"credential|authorization|auth[_\-]?(?:key|token|header)|signing[_\-]?key|encryption[_\-]?key|webhook|"
+    r"(?<![a-z])pwd?(?![a-z]))")
+_LITERAL = re.compile(r"(\"|'|`)((?:\\.|(?!\1)[^\\\n])*)\1")
+
+
+def _redact_named_lines(text):
+    count = 0
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not _SENSITIVE_WORD.search(line):
+            continue
+
+        def repl(m):
+            nonlocal count
+            body = m.group(2)
+            if len(body) < 6 or _SENSITIVE_WORD.search(body) or _keep(body) or "[REDACTED" in body:
+                return m.group(0)
+            count += 1
+            return m.group(1) + "[REDACTED]" + m.group(1)
+        lines[i] = _LITERAL.sub(repl, line)
+    return "\n".join(lines), count
+
+
 def redact(text: str):
     """Redact secret-like values. Returns (text, number_of_redactions)."""
     count = 0
@@ -133,12 +167,17 @@ def redact(text: str):
         elif name == "aws_secret_key":
             def repl(m):
                 return m.group(1) + "[REDACTED:aws_secret_key]"
+        elif name in ("basic_auth", "cli_user_password", "slack_webhook", "discord_webhook", "url_secret_param",
+                      "dockerfile_env_space"):
+            def repl(m):
+                return m.group(1) + "[REDACTED]"
         else:
             def repl(m, _name=name):
                 return "[REDACTED:" + _name + "]"
         text, n = pattern.subn(repl, text)
         count += n
-    return text, count
+    text, n = _redact_named_lines(text)
+    return text, count + n
 
 
 def excerpt(text: str, limit: int = MAX_EXCERPT) -> dict:

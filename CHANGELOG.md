@@ -15,6 +15,9 @@ Released under the MIT license.
 - Redaction covers assignment-style secrets in code, JSON, `.env`, YAML and Dockerfile forms,
   tokens glued to other text and AWS secret keys; sensitive config values are never hashed (H1).
 - `--files` targets that escape through a link are blocked (L4).
+- Lines that name a secret anywhere (env var defaults, headers, call arguments) have their other
+  string literals masked; Basic auth, `curl -u`, webhook URLs, secret query parameters and the
+  Dockerfile `ENV KEY value` form are redacted (re-verification N2).
 
 ### Fixed
 
@@ -27,6 +30,8 @@ Released under the MIT license.
 - Every non-literal dynamic import is reported, with repository-wide counts (M2).
 - Input that is not a unified diff fails (exit 4); malformed hunks make the run partial (M3).
 - `impact.nodes` is complete (`nodes_total` added) (M4).
+- Sparse checkouts and assume-unchanged files are no longer reported as deleted or modified in
+  `--worktree` and `--unstaged`; git's own index flags are honoured (re-verification N1).
 - Sequencing reports only real cycles (SCCs); clearer "may need updating" wording; no temporary
   directory left after blocked runs; output paths checked before any write; proposals scanned
   for instruction-like text; URLs no longer trigger instruction detection; higher required
