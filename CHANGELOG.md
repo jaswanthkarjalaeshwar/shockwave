@@ -21,6 +21,11 @@ Released under the MIT license.
 
 ### Fixed
 
+- Python imports of packages and modules outside the known import roots are no longer mistaken for
+  third-party packages. A script or test now links to modules in its own folder (observed), and a
+  package anywhere else in the repository is matched by name (inferred). A name that fits several
+  packages is reported as an uncertainty instead of being guessed. Before this fix such dependents
+  were missing from a report marked complete.
 - `--diff-file` status is verified per file with exact, anchored matching; end-of-file and
   `-U0` deletions are no longer turned into modifications; contradictions with
   `--change-status` are warnings; `compare-options` treats alternatives as proposed (C2).

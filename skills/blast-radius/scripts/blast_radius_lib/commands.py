@@ -660,7 +660,8 @@ def _finish(rep, args, caps, mode, root, git, selector, cs, graph, old_graph, tr
             uncertain.append({"kind": u["kind"], "path": u["path"], "line": u["line"], "scope": u["scope"],
                               "detail": u["detail"], "evidence": ev, "in_impact_scope": in_scope, "on_impact_path": on_path})
     for u in linker.unresolved:
-        if u["path"] in impacted_paths:
+        # An ambiguous package name matters when the changed code sits in one of the packages it could mean.
+        if u["path"] in impacted_paths or any(p.startswith(c) for c in u.get("candidates") or () for p in impacted_paths):
             ev = rep.add_evidence("unresolved_import", u["path"], u["line"], {"reason": u["reason"]})
             uncertain.append({"kind": "unresolved_import", "path": u["path"], "line": u["line"], "scope": u["scope"],
                               "detail": "%s (%s)" % (clean_label(u["spec"], 120), u["reason"]), "evidence": ev,

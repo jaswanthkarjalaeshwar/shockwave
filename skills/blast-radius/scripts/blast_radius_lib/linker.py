@@ -1,8 +1,9 @@
 """Builds the typed dependency graph from per-file facts.
 
 Resolution: Python module maps for the repository root, ``src/`` layouts and every
-directory holding pyproject.toml/setup.py/setup.cfg (namespace packages included), path-
-based relative imports; JS/TS relative specifiers with extension and index probing, TS
+directory holding pyproject.toml/setup.py/setup.cfg (namespace packages included), the
+importing file's own folder when it is not a package, packages elsewhere in the repository
+matched by name (inferred; ambiguous names are reported), path-based relative imports; JS/TS relative specifiers with extension and index probing, TS
 ESM ``.js`` to ``.ts`` mapping, tsconfig/jsconfig ``baseUrl``/``paths`` with ``extends``
 chains, and npm/yarn/pnpm workspace packages. Names are bound through import aliases and
 re-export chains (barrels, ``__init__`` re-exports, ``export * from``). Everything that
@@ -99,9 +100,69 @@ class PyResolver:
                 if p not in self.file_mod:
                     self.file_mod[p] = (r, dotted, is_pkg)
         self.top_internal = {d.split(".")[0] for d in self.mods} | {d.split(".")[0] for d in self.ns}
+        # Topmost packages by name: any folder with __init__.py whose parent folder is not itself a package.
+        self.pkg_homes = defaultdict(list)
+        for p in sorted(files):
+            if p.endswith("/__init__.py"):
+                pkg = posixpath.dirname(p)
+                home = posixpath.dirname(pkg)
+                if (home + "/__init__.py" if home else "__init__.py") not in files:
+                    self.pkg_homes[posixpath.basename(pkg)].append(home)
+        self._outside_memo = {}
 
     def resolve(self, dotted, from_file):
         """Return a module key: a file path, or 'dir/' for a namespace package, or None."""
+        key = self._resolve_known(dotted, from_file)
+        return key if key is not None else self.outside_roots(dotted, from_file)[0]
+
+    def certainty(self, dotted, from_file, default):
+        """A link that needed a package-name match is inferred, whatever the import statement itself says."""
+        if self._resolve_known(dotted, from_file) is not None:
+            return default
+        return "inferred" if self.outside_roots(dotted, from_file)[1] == "package_name" else default
+
+    def outside_roots(self, dotted, from_file):
+        """Resolve an absolute import that no known root explains. Returns (key, how, candidate homes).
+
+        ``script_folder``: Python puts a script's own folder first on the path, so a neighbour of a file that is
+        not in a package resolves exactly. ``package_name``: exactly one nearest package in the repository has this
+        name; some path setting must make it importable. ``ambiguous``: several equally near packages do.
+        """
+        top = dotted.split(".")[0] if dotted else ""
+        if not top or top in _STDLIB:
+            return None, None, []
+        folder = posixpath.dirname(from_file)
+        memo = (dotted, folder)
+        if memo not in self._outside_memo:
+            self._outside_memo[memo] = self._find_outside(dotted, top, folder)
+        return self._outside_memo[memo]
+
+    def _find_outside(self, dotted, top, folder):
+        rest = dotted.replace(".", "/")
+        prefix = folder + "/" if folder else ""
+        if prefix + "__init__.py" not in self.files:
+            own = prefix + top
+            if own + ".py" in self.files or own + "/__init__.py" in self.files:
+                return self.probe_path(prefix + rest), "script_folder", []
+        homes = self.pkg_homes.get(top) or []
+        if not homes:
+            return None, None, []
+        here = folder.split("/") if folder else []
+
+        def shared(home):
+            n = 0
+            for a, b in zip(here, home.split("/") if home else []):
+                if a != b:
+                    break
+                n += 1
+            return n
+        best = max(shared(h) for h in homes)
+        near = [h for h in homes if shared(h) == best]
+        if len(near) > 1:
+            return None, "ambiguous", near
+        return self.probe_path((near[0] + "/" if near[0] else "") + rest), "package_name", near
+
+    def _resolve_known(self, dotted, from_file):
         cands = self.mods.get(dotted)
         if cands:
             if len(cands) == 1:
@@ -415,6 +476,7 @@ class Linker:
         self.top_syms = defaultdict(dict)
         self.all_syms = defaultdict(dict)
         self.scope_node = {}
+        self.matched_by_name = defaultdict(set)
         self._py_memo = {}
         self._js_memo = {}
 
@@ -445,6 +507,7 @@ class Linker:
                 for d in f.get("dynamic", []):
                     self.uncertain.append({"path": rel, "line": d["line"], "scope": d["scope"], "kind": d["kind"],
                                            "detail": d["detail"]})
+        self._label_matched_by_name()
         self._runtime_edges()
         self._manifests()
         self._test_conventions()
@@ -492,6 +555,11 @@ class Linker:
             kind = imp["kind"]
             level = imp.get("level") or 0
             module = imp.get("module") or ""
+            if level == 0 and module:
+                certainty = self.py.certainty(module, rel, certainty)
+                _, how, homes = self.py.outside_roots(module, rel)
+                if how == "package_name" and certainty == "inferred":
+                    self.matched_by_name[rel].add(_norm(posixpath.join(homes[0], module.split(".")[0])) + "/")
             if kind in ("import", "dynamic") and level == 0:
                 key = self.py.resolve(module, rel)
                 rule = "importlib_literal" if kind == "dynamic" else "import"
@@ -571,6 +639,16 @@ class Linker:
                         self.unresolved.append({"path": rel, "spec": spec_label + ":" + name, "line": line, "scope": scope,
                                                 "reason": "relative import target not found"})
 
+    def _label_matched_by_name(self):
+        """Calls and references that rest on a package matched by name are no more certain than that match."""
+        for e in self.g.edges:
+            prov = e["provenance"]
+            packages = self.matched_by_name.get(prov["path"]) if prov["adapter"] == "python" else None
+            if packages and e["certainty"] == "observed":
+                target = self.g.node_file(e["dst"]) or ""
+                if any(target.startswith(p) for p in packages):
+                    e["certainty"] = "inferred"
+
     def _py_edge(self, src, key, names, certainty, rule, rel, line, flags):
         if key.endswith("/"):
             return
@@ -601,11 +679,20 @@ class Linker:
         for k in range(1, len(parts)):
             key = self.py.resolve(".".join(parts[:k]), rel)
             if key and not key.endswith("/"):
-                self._py_edge(src, key, [], "observed", "package_init", rel, line, flags)
+                self._py_edge(src, key, [], self.py.certainty(".".join(parts[:k]), rel, "observed"), "package_init",
+                              rel, line, flags)
 
     def _py_missing(self, rel, module, line, scope, certainty, name=None):
         top = module.split(".")[0] if module else ""
         if not top:
+            return None
+        _, how, homes = self.py.outside_roots(module, rel)
+        if how:
+            reason = ("several packages in the repository have this name: " + ", ".join(h or "." for h in homes)
+                      if how == "ambiguous" else "internal module not found")
+            self.unresolved.append({"path": rel, "spec": module + (":" + name if name else ""), "line": line,
+                                    "scope": scope, "reason": reason,
+                                    "candidates": [(h + "/" if h else "") + top + "/" for h in homes]})
             return None
         if top in self.py.top_internal and top not in _STDLIB:
             self.unresolved.append({"path": rel, "spec": module + (":" + name if name else ""), "line": line,

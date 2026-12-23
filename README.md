@@ -166,6 +166,7 @@ Languages and files:
 
 * An import or a call it can resolve is a fact. It is marked observed.
 * A match by name like an HTTP path or a SQL table or a config key is marked inferred.
+* A Python package that sits outside the usual folders is found by its name and marked inferred. If two packages share the name you get a warning and not a guess.
 * A comment or docstring edit has no impact. Changing one function does not flag files that only import a different one.
 * Removed code is traced to everything that still refers to it.
 * The risk band comes from a published rubric in `skills/blast-radius/references/risk-rubric.md`. Every point cites evidence.
@@ -191,7 +192,7 @@ Languages and files:
 
 ## Tested on
 
-* Windows 11 with Python 3.13 and 3.14: the full suite of 108 tests passes.
+* Windows 11 with Python 3.13 and 3.14: the full suite of 116 tests passes.
 * Codex CLI 0.178 and OpenCode 2.2.7: live runs on 16 December 2026 passed. In both runs the agent picked the skill on its own and reported the same dependents and risk as a direct run. Details are in `docs/evaluation/runtime-tests.md`.
 * Claude Code: not tested live yet.
 * Linux and macOS and Windows in CI: the GitHub Actions workflow passes on Ubuntu with Python 3.10 and 3.12 and 3.14 and on macOS and Windows with Python 3.13.

@@ -5,7 +5,9 @@
 Resolved: absolute and relative imports, `import x as y`, `from x import y as z`, star imports
 (respecting `__all__`), package `__init__` re-exports, module maps for the repository root,
 `src/` layouts, every directory with `pyproject.toml`/`setup.py`/`setup.cfg`, and namespace
-packages. Calls and references through import bindings, attribute chains (`pkg.mod.func`),
+packages, then the importing file's own folder when that folder is not a package (observed),
+then a package anywhere else in the repository matched by its name (inferred, nearest one wins, and equally
+near packages are reported as an uncertainty). Calls and references through import bindings, attribute chains (`pkg.mod.func`),
 `self.method`, class methods. Literal `importlib.import_module`/`__import__` (inferred edges).
 Top-level functions, classes, methods and module variables with line ranges and signatures;
 Pydantic, dataclass, TypedDict and ORM fields; SQLAlchemy `__tablename__`, Django models;
