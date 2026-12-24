@@ -1,4 +1,4 @@
-# Interpreting BlastRadius results
+# Interpreting shockwave results
 
 ## The graph and its direction
 

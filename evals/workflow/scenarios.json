@@ -1,5 +1,5 @@
 {
-  "skill": "blast-radius",
+  "skill": "shockwave",
   "status": "NOT EXECUTED with a live agent; the deterministic parts are covered by tests/",
   "scenarios": [
     {"id": "W1", "prompt": "What might my uncommitted changes break?", "fixture": "fixtures/polyglot with a signature change in services/core/users.py",

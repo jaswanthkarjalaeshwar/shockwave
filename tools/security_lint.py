@@ -12,7 +12,7 @@ import os
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPTS = os.path.join(REPO, "skills", "blast-radius", "scripts")
+SCRIPTS = os.path.join(REPO, "skills", "shockwave", "scripts")
 NETWORK = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "xmlrpc",
            "requests", "httpx", "aiohttp", "asyncio"}
 BANNED_MODULES = {"pickle", "marshal", "shelve", "dill", "ctypes"}

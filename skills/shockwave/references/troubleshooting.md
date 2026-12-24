@@ -3,11 +3,11 @@
 | Symptom | Cause and remedy |
 |---|---|
 | `git is not available` (blocked) | Install git, or use `--files`, `--symbol`, `--diff-file`, `--proposal-file`. |
-| `not a usable git work tree` | The path is not inside a git repository, or git refused it (for example "dubious ownership"). Fix ownership or use non-git selectors; BlastRadius does not change git settings. |
+| `not a usable git work tree` | The path is not inside a git repository, or git refused it (for example "dubious ownership"). Fix ownership or use non-git selectors; shockwave does not change git settings. |
 | `base revision ... not present in this shallow clone` | Deepen history yourself (`git fetch --deepen=200` or `--unshallow`) and re-run. The tool never fetches. |
 | `the git directory is redirected outside the repository` (blocked) | `.git` points to a directory outside the analysed folder that is not a linked worktree or submodule. Inspect it; pass `--trust-repo-config` only if you trust that layout. |
 | `git reports a work tree outside the analysed directory` | `core.worktree` or a `.git` redirect points elsewhere. Inspect `.git/config`. |
-| Security event about a repository filter driver (`flagged`) | Informational: BlastRadius never runs filter drivers; working-tree changes are computed without them. Filtered files (for example LFS) are compared as stored bytes. |
+| Security event about a repository filter driver (`flagged`) | Informational: shockwave never runs filter drivers; working-tree changes are computed without them. Filtered files (for example LFS) are compared as stored bytes. |
 | `refusing to analyse a home directory` | Pass the project folder. `--allow-broad-root` exists for deliberate cases. |
 | Status `partial`: file, byte or time budget | Raise `--max-files`, `--max-total-bytes` or `--timeout`, or narrow with `--exclude`. |
 | Status `partial`: `--max-depth` | Raise `--max-depth` if deeper dependents matter. |

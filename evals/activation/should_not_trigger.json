@@ -1,5 +1,5 @@
 {
-  "skill": "blast-radius",
+  "skill": "shockwave",
   "description": "Requests that should not activate the skill, including near misses.",
   "queries": [
     "Write a Python function that parses ISO dates.",

@@ -69,7 +69,7 @@ class PolyglotFixture(unittest.TestCase):
         edit(self.repo, "services/core/users.py", *SIG_CHANGE)
         code, out, _err = run_inproc(["analyze", "--repo", self.repo, "--worktree", "--deterministic"])
         self.assertEqual(code, 0)
-        for heading in ("# BlastRadius analyze report", "## Changed", "### Direct", "### Potential runtime", "## Tests",
+        for heading in ("# shockwave analyze report", "## Changed", "### Direct", "### Potential runtime", "## Tests",
                         "## Risk factors", "not a probability", "## Coverage and limitations"):
             self.assertIn(heading, out)
         code, full, _ = run_inproc(["analyze", "--repo", self.repo, "--worktree", "--deterministic", "--detail", "full"])
@@ -185,7 +185,7 @@ class PolyglotFixture(unittest.TestCase):
         code, _o, _e = run_inproc(["analyze", "--repo", self.repo, "--worktree", "--fail-on", "low", "--json-out", out])
         self.assertEqual(code, 1)
         with open(out, encoding="utf-8") as fh:
-            self.assertEqual(json.load(fh)["schema"], "blast-radius.report")
+            self.assertEqual(json.load(fh)["schema"], "shockwave.report")
         code, _o, err = run_inproc(["analyze", "--repo", self.repo, "--worktree", "--json-out", out])
         self.assertEqual(code, 2)
         self.assertIn("overwrite", err)
@@ -202,7 +202,7 @@ class PolyglotFixture(unittest.TestCase):
         self.assertEqual(caps["execution_mode"], "full")
         self.assertFalse(caps["network"]["permitted"])
         code, out, _ = run_cli(["--version"])
-        self.assertIn("blast-radius", out)
+        self.assertIn("shockwave", out)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ Order reflects priority. Nothing here is implemented unless PROGRESS.md says so.
 
 ## Not planned
 
-- Executing tests or repository code (BlastRadius suggests commands; running them is the
+- Executing tests or repository code (shockwave suggests commands; running them is the
   user's decision).
 - Network access, hosted services, dashboards or telemetry.
 - Claims of "complete" impact for dynamic or reflective code.

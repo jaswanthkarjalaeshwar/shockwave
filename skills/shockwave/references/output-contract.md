@@ -1,10 +1,10 @@
-# Output contract (report schema `blast-radius.report` 1.0.0)
+# Output contract (report schema `shockwave.report` 1.0.0)
 
 JSON Schema: `assets/schemas/report.schema.json` (JSON Schema 2020-12). A standard-library
 validator ships with the skill:
 
 ```
-python3 -I <skill-dir>/scripts/blast_radius_lib/schema_validate.py <skill-dir>/assets/schemas/report.schema.json report.json
+python3 -I <skill-dir>/scripts/shockwave_lib/schema_validate.py <skill-dir>/assets/schemas/report.schema.json report.json
 ```
 
 ## Envelope (always present)

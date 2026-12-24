@@ -1,5 +1,5 @@
 """Mutation evaluation: introduce controlled defects into a copy of the polyglot fixture and check
-that BlastRadius' results change the way they should. Executed by tests/test_evals.py.
+that shockwave' results change the way they should. Executed by tests/test_evals.py.
 
 Usage: python evals/mutation/run_mutation.py [--json]
 Exit 0 when every mutation is detected, 1 otherwise.
@@ -13,9 +13,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "blast-radius", "scripts"))
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "shockwave", "scripts"))
 
-from blast_radius_lib import cli  # noqa: E402
+from shockwave_lib import cli  # noqa: E402
 import contextlib  # noqa: E402
 import io  # noqa: E402
 

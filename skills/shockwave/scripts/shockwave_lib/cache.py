@@ -37,7 +37,7 @@ class Cache:
                                      "will be validated individually")
         try:
             atomic_write_text(meta_path, json.dumps({"cache_version": CACHE_VERSION, "tool_version": __version__,
-                                                     "kind": "blast-radius.fact-cache"}, indent=2) + "\n", overwrite=True)
+                                                     "kind": "shockwave.fact-cache"}, indent=2) + "\n", overwrite=True)
         except OSError as exc:
             self.warnings.append("cache metadata not writable: %s" % exc)
 

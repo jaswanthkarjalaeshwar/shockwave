@@ -1,12 +1,12 @@
 {
-  "name": "blast-radius-skills",
+  "name": "shockwave-skills",
   "owner": {
     "name": "Jaswanth Karjala Eshwar"
   },
-  "description": "BlastRadius: deterministic change-impact analysis as an Agent Skill.",
+  "description": "shockwave: deterministic change-impact analysis as an Agent Skill.",
   "plugins": [
     {
-      "name": "blast-radius",
+      "name": "shockwave",
       "source": "./",
       "description": "What a change could break, why, how far it spreads and what to test (Python, JS/TS)."
     }

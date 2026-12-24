@@ -9,7 +9,7 @@ keys, tokens in source); the integrity of the report the agent relies on; the us
 ## Actors and trust boundaries
 
 1. Host platform policy (agent permissions) - highest.
-2. Installed BlastRadius code - trusted after review.
+2. Installed shockwave code - trusted after review.
 3. Explicit user intent: command-line arguments.
 4. Validated configuration: none is read from the repository for the tool itself.
 5. Untrusted data: repository files, git configuration and history, diff files, proposals,

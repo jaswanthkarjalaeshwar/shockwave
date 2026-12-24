@@ -46,9 +46,9 @@ def _analysis(p):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog="blast_radius.py",
-        description="BlastRadius: deterministic change-impact analysis (what could break, why, how far, what to test).")
-    parser.add_argument("--version", action="version", version="blast-radius " + __version__)
+        prog="shockwave.py",
+        description="shockwave: deterministic change-impact analysis (what could break, why, how far, what to test).")
+    parser.add_argument("--version", action="version", version="shockwave " + __version__)
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     p = sub.add_parser("capabilities", help="report Python/git availability and the resulting execution mode (JSON)")
@@ -177,7 +177,7 @@ def main(argv=None):
         _emit(result.report, args)
         return result.exit_code
     except UsageError as exc:
-        sys.stderr.write("blast-radius: usage error: %s\n" % exc)
+        sys.stderr.write("shockwave: usage error: %s\n" % exc)
         return 2
     except BoundaryError as exc:
         report = _boundary_report(args, str(exc))
@@ -185,13 +185,13 @@ def main(argv=None):
             _emit(report, args)
         except (UsageError, OSError):
             pass
-        sys.stderr.write("blast-radius: blocked: %s\n" % exc)
+        sys.stderr.write("shockwave: blocked: %s\n" % exc)
         return 3
     except KeyboardInterrupt:
-        sys.stderr.write("blast-radius: interrupted\n")
+        sys.stderr.write("shockwave: interrupted\n")
         return 4
     except Exception as exc:  # noqa: BLE001 - last-resort failure report
         if getattr(args, "debug", False):
             traceback.print_exc()
-        sys.stderr.write("blast-radius: internal error (%s); re-run with --debug for details\n" % type(exc).__name__)
+        sys.stderr.write("shockwave: internal error (%s); re-run with --debug for details\n" % type(exc).__name__)
         return 4

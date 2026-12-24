@@ -9,8 +9,8 @@ import os
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPTS = os.path.join(REPO, "skills", "blast-radius", "scripts")
-LOCAL = {"blast_radius_lib"}
+SCRIPTS = os.path.join(REPO, "skills", "shockwave", "scripts")
+LOCAL = {"shockwave_lib"}
 OPTIONAL = {"tomllib": "guarded by try/except with a fallback for Python 3.10", "_winapi": "tests only"}
 
 

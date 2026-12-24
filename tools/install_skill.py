@@ -1,4 +1,4 @@
-"""Install (copy) skills/blast-radius into an agent's skill directory. Prints the plan; changes
+"""Install (copy) skills/shockwave into an agent's skill directory. Prints the plan; changes
 nothing without --yes. Never edits agent configuration. Refuses to replace a different existing
 skill unless --force.
 
@@ -20,7 +20,7 @@ import shutil
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAME = "blast-radius"
+NAME = "shockwave"
 SRC = os.path.join(REPO, "skills", NAME)
 TARGETS = {
     ("claude-code", "project"): (".claude", "skills"), ("claude-code", "user"): (".claude", "skills"),

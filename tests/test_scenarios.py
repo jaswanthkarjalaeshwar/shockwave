@@ -1,4 +1,4 @@
-"""Failure scenarios from the BlastRadius brief, each on a small synthetic repository."""
+"""Failure scenarios from the shockwave brief, each on a small synthetic repository."""
 
 import os
 import subprocess

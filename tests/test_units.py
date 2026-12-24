@@ -3,12 +3,12 @@
 import unittest
 
 from tests import helpers  # noqa: F401  (sets sys.path)
-from blast_radius_lib import sanitize
-from blast_radius_lib.adapters import generic, js_adapter, python_ast
-from blast_radius_lib.diffparse import ApplyError, apply_hunks, parse_unified_diff
-from blast_radius_lib.graph import normalize_route
-from blast_radius_lib.schema_validate import validate
-from blast_radius_lib.util import glob_match, load_json_bounded, strip_jsonc
+from shockwave_lib import sanitize
+from shockwave_lib.adapters import generic, js_adapter, python_ast
+from shockwave_lib.diffparse import ApplyError, apply_hunks, parse_unified_diff
+from shockwave_lib.graph import normalize_route
+from shockwave_lib.schema_validate import validate
+from shockwave_lib.util import glob_match, load_json_bounded, strip_jsonc
 
 
 def fake(*parts):

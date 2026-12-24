@@ -1,7 +1,7 @@
 """Build a deterministic zip of skills/<name> (sorted entries, fixed timestamps and permissions,
 no __pycache__) and print its sha256. Two builds of the same tree produce identical bytes.
 
-Usage: python tools/package_skill.py [--skill blast-radius] [--out dist/blast-radius.zip]
+Usage: python tools/package_skill.py [--skill shockwave] [--out dist/shockwave.zip]
 """
 
 import argparse
@@ -46,8 +46,8 @@ def build(skill, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--skill", default="blast-radius")
-    ap.add_argument("--out", default=os.path.join(REPO, "dist", "blast-radius.zip"))
+    ap.add_argument("--skill", default="shockwave")
+    ap.add_argument("--out", default=os.path.join(REPO, "dist", "shockwave.zip"))
     args = ap.parse_args()
     digest, n = build(args.skill, args.out)
     print("%s  %s (%d files)" % (digest, os.path.relpath(args.out, REPO), n))

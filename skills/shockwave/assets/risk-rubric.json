@@ -1,5 +1,5 @@
 {
-  "rubric": "blast-radius.risk-rubric",
+  "rubric": "shockwave.risk-rubric",
   "version": "1.0.0",
   "disclaimer": "A prioritization aid computed from static evidence. It is not a calibrated probability of failure and must not be read as one.",
   "bands": [

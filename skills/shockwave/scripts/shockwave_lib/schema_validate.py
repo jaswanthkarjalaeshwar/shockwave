@@ -2,9 +2,9 @@
 
 Supports: type, const, enum, required, properties, additionalProperties, items, minItems,
 pattern, minLength, maxLength, minimum, maximum, anyOf, and local $ref (#/$defs/...).
-Use it to validate BlastRadius reports (and, as a consumer, reports you did not produce):
+Use it to validate shockwave reports (and, as a consumer, reports you did not produce):
 
-    python -I scripts/blast_radius_lib/schema_validate.py assets/schemas/report.schema.json report.json
+    python -I scripts/shockwave_lib/schema_validate.py assets/schemas/report.schema.json report.json
 """
 
 from __future__ import annotations

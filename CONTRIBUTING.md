@@ -2,13 +2,13 @@
 
 ## Ground rules
 
-- Runtime code in `skills/blast-radius/scripts/` uses the Python standard library only and must
+- Runtime code in `skills/shockwave/scripts/` uses the Python standard library only and must
   parse with the Python 3.10 grammar (`tools/check_stdlib_only.py`).
 - No code path may execute analysed content, use the network, or write outside explicit output
   paths (`tools/security_lint.py`). New git invocations go through `gitio.Git.run`.
 - Fixtures are synthetic. Build secret-like strings at runtime; never commit real credentials
   or proprietary code (`tools/scan_secrets.py`).
-- Tests, fixtures and evaluations stay outside `skills/blast-radius/` so the installed skill
+- Tests, fixtures and evaluations stay outside `skills/shockwave/` so the installed skill
   carries no hostile sample content.
 - Never change a test only to make it pass; fix the cause or document the limitation.
 

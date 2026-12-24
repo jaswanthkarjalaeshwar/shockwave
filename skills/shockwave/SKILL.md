@@ -1,14 +1,14 @@
 ---
-name: blast-radius
+name: shockwave
 description: Change-impact analysis for Python and JavaScript/TypeScript repositories that shows what a change could break, why, how far it spreads and what to test. Use when asked "what might this change break", "analyze the impact of this PR or diff", "which modules depend on this function", "what should I test after changing this schema, config or API", or to compare alternative implementations. Runs a local deterministic analyzer over staged, unstaged or committed git changes, a saved diff, named files or symbols, or a written proposal, and returns an evidence-backed report of direct, transitive and runtime impact, linked and missing tests, contract changes, risk factors and uncertainties. Do not use for general coding questions, writing or reviewing code style, debugging a failing test, performance work, or languages other than Python and JS/TS.
 license: MIT
 compatibility: Requires Python 3.10 or newer (python3, python or py -3). git is optional and enables the diff-based selectors. Works offline; never runs repository code, tests, hooks or package scripts.
 metadata:
   version: "0.1.0"
-  report-schema: "blast-radius.report 1.0.0"
+  report-schema: "shockwave.report 1.0.0"
 ---
 
-# BlastRadius
+# shockwave
 
 Deterministic change-impact analysis. The bundled analyzer builds a typed dependency graph
 (imports, calls, routes, environment variables, configuration keys, database tables, tests,
@@ -32,7 +32,7 @@ with no Python or JS/TS code (the report would mostly say "unsupported").
 Run (use `python3`; if missing try `python`, then `py -3`):
 
 ```
-python3 -I <skill-dir>/scripts/blast_radius.py capabilities --repo <repo>
+python3 -I <skill-dir>/scripts/shockwave.py capabilities --repo <repo>
 ```
 
 - `execution_mode: full` (git available): every selector works.
@@ -56,17 +56,17 @@ python3 -I <skill-dir>/scripts/blast_radius.py capabilities --repo <repo>
 | A plan written in prose | `--proposal-file plan.md` (lexical matching only) |
 
 If the user names something vague ("the login code"), first map it to targets:
-`python3 -I <skill-dir>/scripts/blast_radius.py symbols --repo <repo> --query login`.
+`python3 -I <skill-dir>/scripts/shockwave.py symbols --repo <repo> --query login`.
 
 ## Step 3: run the analysis
 
 ```
-python3 -I <skill-dir>/scripts/blast_radius.py analyze --repo <repo> --worktree
+python3 -I <skill-dir>/scripts/shockwave.py analyze --repo <repo> --worktree
 ```
 
 The default output is a short Markdown summary. For details, also write JSON to a file
 outside the repository and read only the sections you need:
-`--json-out <temp-dir>/blast-radius.json` (add `--detail full` for all items in Markdown).
+`--json-out <temp-dir>/shockwave.json` (add `--detail full` for all items in Markdown).
 
 Other commands:
 - `dependents --repo <repo> --target path::name` answers "what depends on this".

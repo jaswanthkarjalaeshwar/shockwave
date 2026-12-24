@@ -12,15 +12,15 @@ import sys
 import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKILL_DIR = os.path.join(REPO_ROOT, "skills", "blast-radius")
-SCRIPT = os.path.join(SKILL_DIR, "scripts", "blast_radius.py")
+SKILL_DIR = os.path.join(REPO_ROOT, "skills", "shockwave")
+SCRIPT = os.path.join(SKILL_DIR, "scripts", "shockwave.py")
 FIXTURES = os.path.join(REPO_ROOT, "fixtures")
 SCHEMA = os.path.join(SKILL_DIR, "assets", "schemas", "report.schema.json")
 
 sys.path.insert(0, os.path.join(SKILL_DIR, "scripts"))
 
-from blast_radius_lib import cli  # noqa: E402
-from blast_radius_lib.schema_validate import validate  # noqa: E402
+from shockwave_lib import cli  # noqa: E402
+from shockwave_lib.schema_validate import validate  # noqa: E402
 
 with open(SCHEMA, "r", encoding="utf-8") as _fh:
     REPORT_SCHEMA = json.load(_fh)
@@ -153,10 +153,10 @@ def all_evidence_refs(report):
 
 def build_graph(files):
     """Index and link a synthetic tree in-process (no git). Returns (graph, linker, index, root_dir)."""
-    from blast_radius_lib.fsguard import RepoRoot
-    from blast_radius_lib.indexer import Budgets, build_index
-    from blast_radius_lib.linker import Linker
-    from blast_radius_lib.snapshot import FsSnapshot
+    from shockwave_lib.fsguard import RepoRoot
+    from shockwave_lib.indexer import Budgets, build_index
+    from shockwave_lib.linker import Linker
+    from shockwave_lib.snapshot import FsSnapshot
     root_dir = make_repo(files)
     index = build_index(FsSnapshot(RepoRoot(root_dir)), Budgets())
     linker = Linker(index)

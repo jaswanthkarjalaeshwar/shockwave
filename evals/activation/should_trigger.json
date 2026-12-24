@@ -1,5 +1,5 @@
 {
-  "skill": "blast-radius",
+  "skill": "shockwave",
   "description": "Requests that should activate the skill. Includes direct, paraphrased and indirect phrasings.",
   "queries": [
     "What might this change break?",

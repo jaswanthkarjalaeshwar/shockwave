@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: 2026-12-16. Version 0.1.0 (early release). Published at github.com/jaswanthkarjalaeshwar/blast-radius.
+Last updated: 2026-12-16. Version 0.1.0 (early release). Published at github.com/jaswanthkarjalaeshwar/shockwave.
 
 ## Current state
 
@@ -100,7 +100,7 @@ verification (revised after the review); 0006 working-tree diffs computed in Pyt
 
 ## File locations
 
-Skill `skills/blast-radius/`; tests `tests/` (review regressions in
+Skill `skills/shockwave/`; tests `tests/` (review regressions in
 `tests/test_review_regressions.py`); fixtures `fixtures/polyglot/`; evals `evals/`; tools
 `tools/`; docs `docs/` (review in `docs/review/`, threat model in `docs/security/`).
 

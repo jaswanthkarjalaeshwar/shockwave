@@ -12,12 +12,12 @@ from tests.helpers import SKILL_DIR, analyze, copy_fixture, git_init, impacted, 
 
 class StandaloneTests(unittest.TestCase):
     def test_copied_skill_runs_isolated(self):
-        target = os.path.join(new_dir("install"), "skills dir éàü", "blast-radius")
+        target = os.path.join(new_dir("install"), "skills dir éàü", "shockwave")
         shutil.copytree(SKILL_DIR, target, ignore=shutil.ignore_patterns("__pycache__"))
-        script = os.path.join(target, "scripts", "blast_radius.py")
+        script = os.path.join(target, "scripts", "shockwave.py")
         code, out, err = run_cli(["capabilities"], script=script)
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["tool"]["name"], "blast-radius")
+        self.assertEqual(json.loads(out)["tool"]["name"], "shockwave")
         repo = copy_fixture("polyglot")
         git_init(repo)
         with open(os.path.join(repo, "services", "core", "users.py"), encoding="utf-8") as fh:

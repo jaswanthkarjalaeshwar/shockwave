@@ -75,6 +75,6 @@ jobs:
           target="$RUNNER_TEMP/extracted skill é"
           mkdir -p "$target"
           python -c "import sys, zipfile; zipfile.ZipFile('dist/a.zip').extractall(sys.argv[1])" "$target"
-          python -I "$target/blast-radius/scripts/blast_radius.py" capabilities
-          python -I "$target/blast-radius/scripts/blast_radius.py" analyze --repo fixtures/polyglot --files services/core/users.py --format json > "$RUNNER_TEMP/report.json"
-          python -I "$target/blast-radius/scripts/blast_radius_lib/schema_validate.py" "$target/blast-radius/assets/schemas/report.schema.json" "$RUNNER_TEMP/report.json"
+          python -I "$target/shockwave/scripts/shockwave.py" capabilities
+          python -I "$target/shockwave/scripts/shockwave.py" analyze --repo fixtures/polyglot --files services/core/users.py --format json > "$RUNNER_TEMP/report.json"
+          python -I "$target/shockwave/scripts/shockwave_lib/schema_validate.py" "$target/shockwave/assets/schemas/report.schema.json" "$RUNNER_TEMP/report.json"

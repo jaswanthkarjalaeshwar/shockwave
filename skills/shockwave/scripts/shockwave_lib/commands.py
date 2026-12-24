@@ -81,11 +81,11 @@ def capabilities_dict(root=None):
     except ImportError:
         toml = False
     return {
-        "tool": {"name": "blast-radius", "version": __version__},
+        "tool": {"name": "shockwave", "version": __version__},
         "python": {"version": platform.python_version(), "implementation": platform.python_implementation(),
                    "supported": sys.version_info >= (3, 10), "tomllib": toml},
         "git": {"available": git_ver is not None, "version": git_ver},
-        "network": {"permitted": False, "reason": "BlastRadius performs no network access"},
+        "network": {"permitted": False, "reason": "shockwave performs no network access"},
         "filesystem": {"read": "explicit --repo root only, no symlink following", "write": "only --json-out, --md-out and --cache-dir"},
         "execution_mode": mode,
         "repository": repo_info,
@@ -364,7 +364,7 @@ def _run_analyze(args, command, holder):
                 if base_sha is None:
                     if git.shallow:
                         rep.blocked("base revision %r is not present in this shallow clone; deepen history "
-                                    "(for example: git fetch --deepen=200, or --unshallow) and re-run. BlastRadius never "
+                                    "(for example: git fetch --deepen=200, or --unshallow) and re-run. shockwave never "
                                     "fetches." % clean_label(args.base, 80))
                     else:
                         rep.blocked("base revision %r does not resolve to a commit" % clean_label(args.base, 80))

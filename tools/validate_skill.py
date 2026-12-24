@@ -2,7 +2,7 @@
 reference validator (skills-ref): allowed keys, name rules, length limits, metadata types,
 plus repository rules: referenced relative paths exist, body size budget.
 
-Usage: python tools/validate_skill.py [skills/blast-radius]
+Usage: python tools/validate_skill.py [skills/shockwave]
 """
 
 import os

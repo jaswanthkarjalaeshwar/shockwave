@@ -1,10 +1,10 @@
-# BlastRadius
+# shockwave
 
 Know what a code change can break before you merge it.
 
 ## What it does
 
-You change some code. BlastRadius tells you what else depends on it and what you should test. It answers four questions in plain words:
+You change some code. shockwave tells you what else depends on it and what you should test. It answers four questions in plain words:
 
 * What could break
 * Why it could break
@@ -23,9 +23,9 @@ Coding agents change code fast. They read a few files and edit them. They rarely
 
 I want to know what to test before I merge and not after something breaks. A good answer to that question comes from the structure of the code. Guessing from file names is not enough.
 
-I also believe a tool should keep what it saw apart from what it inferred. An import is a fact. A URL string that looks like one of your routes is a good hint but still a hint. BlastRadius labels every link as observed or inferred and tells you what it could not see.
+I also believe a tool should keep what it saw apart from what it inferred. An import is a fact. A URL string that looks like one of your routes is a good hint but still a hint. shockwave labels every link as observed or inferred and tells you what it could not see.
 
-And repositories can be hostile. A tool that analyses code should never run that code. BlastRadius parses files and never executes them.
+And repositories can be hostile. A tool that analyses code should never run that code. shockwave parses files and never executes them.
 
 ## Who it is for
 
@@ -57,7 +57,7 @@ A short report on screen and a full JSON report when you want one. This excerpt 
 Critical paths with no discoverable test:
 - `route:POST /api/users` (HTTP route)
 
-Suggested commands (advisory; BlastRadius did not run them, and running them executes repository code):
+Suggested commands (advisory; shockwave did not run them, and running them executes repository code):
 python -m pytest tests/test_users.py
 ```
 
@@ -66,26 +66,26 @@ python -m pytest tests/test_users.py
 * External consumers are published package exports and HTTP routes whose users live outside your repository.
 * Every line ends with evidence ids. Each id resolves to an exact file location in the JSON report.
 * The risk band is a way to sort work by priority. It is not a probability of failure.
-* Test commands are suggestions. BlastRadius never runs them.
+* Test commands are suggestions. shockwave never runs them.
 
 ## Install
 
-BlastRadius is one folder: `skills/blast-radius`. It needs Python 3.10 or newer. Git is optional and unlocks the git based inputs.
+shockwave is one folder: `skills/shockwave`. It needs Python 3.10 or newer. Git is optional and unlocks the git based inputs.
 
 | Agent | For one project | For all your projects |
 |---|---|---|
-| Claude Code | `.claude/skills/blast-radius/` | `~/.claude/skills/blast-radius/` |
-| Codex | `.agents/skills/blast-radius/` | `~/.agents/skills/blast-radius/` |
-| OpenCode | `.opencode/skills/blast-radius/` | `~/.config/opencode/skills/blast-radius/` |
+| Claude Code | `.claude/skills/shockwave/` | `~/.claude/skills/shockwave/` |
+| Codex | `.agents/skills/shockwave/` | `~/.agents/skills/shockwave/` |
+| OpenCode | `.opencode/skills/shockwave/` | `~/.config/opencode/skills/shockwave/` |
 
 OpenCode also reads the Claude Code and Codex folders. On Windows `~` is your user folder.
 
 Pick one way:
 
-* Copy `skills/blast-radius` into a folder from the table.
+* Copy `skills/shockwave` into a folder from the table.
 * Run the installer from a clone of this repository. It prints a plan first and copies only when you add `--yes`. It never edits your agent settings.
-* Use the skills CLI: `npx skills add jaswanthkarjalaeshwar/blast-radius --skill blast-radius`
-* Use the Claude Code plugin route: `claude plugin marketplace add jaswanthkarjalaeshwar/blast-radius` and then `claude plugin install blast-radius@blast-radius-skills`
+* Use the skills CLI: `npx skills add jaswanthkarjalaeshwar/shockwave --skill shockwave`
+* Use the Claude Code plugin route: `claude plugin marketplace add jaswanthkarjalaeshwar/shockwave` and then `claude plugin install shockwave@shockwave-skills`
 
 ```
 python tools/install_skill.py --agent claude-code --scope user --yes
@@ -105,19 +105,26 @@ Just ask your agent:
 * "Which modules depend on create_user?"
 * "What should I test after changing the users table?"
 
-Or call the skill by name: `/blast-radius` in Claude Code or `$blast-radius` in Codex or `@blast-radius` in OpenCode. Newer Codex versions hide skill descriptions by default. If Codex does not pick the skill on its own just name it with `$blast-radius`.
+Or call the skill by name: `/shockwave` in Claude Code or `$shockwave` in Codex or `@shockwave` in OpenCode. 
+
+Newer Codex versions see only the name of a skill and not what it does. So Codex may skip shockwave when you just ask a question. Type `$shockwave` or let Codex read descriptions with this setting in `~/.codex/config.toml`:
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
 
 You can also run it yourself. Use `python3` or `python` or `py -3` depending on your system:
 
 ```
-python3 -I skills/blast-radius/scripts/blast_radius.py capabilities --repo .
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --worktree
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --base main --merge-base --json-out report.json
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --diff-file pr.diff
-python3 -I skills/blast-radius/scripts/blast_radius.py analyze --repo . --symbol src/billing.py::charge --symbol-change signature
-python3 -I skills/blast-radius/scripts/blast_radius.py dependents --repo . --target src/auth/session.ts::createSession
-python3 -I skills/blast-radius/scripts/blast_radius.py symbols --repo . --query create_user
-python3 -I skills/blast-radius/scripts/blast_radius.py compare-options --repo . --option A=plan-a.diff --option B=plan-b.diff
+python3 -I skills/shockwave/scripts/shockwave.py capabilities --repo .
+python3 -I skills/shockwave/scripts/shockwave.py analyze --repo . --worktree
+python3 -I skills/shockwave/scripts/shockwave.py analyze --repo . --base main --merge-base --json-out report.json
+python3 -I skills/shockwave/scripts/shockwave.py analyze --repo . --diff-file pr.diff
+python3 -I skills/shockwave/scripts/shockwave.py analyze --repo . --symbol src/billing.py::charge --symbol-change signature
+python3 -I skills/shockwave/scripts/shockwave.py dependents --repo . --target src/auth/session.ts::createSession
+python3 -I skills/shockwave/scripts/shockwave.py symbols --repo . --query create_user
+python3 -I skills/shockwave/scripts/shockwave.py compare-options --repo . --option A=plan-a.diff --option B=plan-b.diff
 ```
 
 | Command | What it does |
@@ -131,7 +138,7 @@ python3 -I skills/blast-radius/scripts/blast_radius.py compare-options --repo . 
 
 Handy options: `--critical "src/payments/**"` marks paths that matter most. `--exclude` skips paths. `--max-depth` limits how far it walks. `--fail-on elevated` fails a CI step at that risk band. `--deterministic` gives identical output on every run. `--cache-dir` keeps an optional cache outside your repository.
 
-Markdown goes to the screen by default. `--format json` prints the full report. `--json-out` and `--md-out` write files and never overwrite one unless you add `--overwrite`. The JSON follows a versioned schema in `skills/blast-radius/assets/schemas/report.schema.json` and every field is explained in `skills/blast-radius/references/output-contract.md`.
+Markdown goes to the screen by default. `--format json` prints the full report. `--json-out` and `--md-out` write files and never overwrite one unless you add `--overwrite`. The JSON follows a versioned schema in `skills/shockwave/assets/schemas/report.schema.json` and every field is explained in `skills/shockwave/references/output-contract.md`.
 
 Exit codes: 0 means a report was produced. 1 means a gate you asked for failed. 2 means a usage error. 3 means something was refused for safety and the report says why. 4 means the input was unusable.
 
@@ -169,7 +176,7 @@ Languages and files:
 * A Python package that sits outside the usual folders is found by its name and marked inferred. If two packages share the name you get a warning and not a guess.
 * A comment or docstring edit has no impact. Changing one function does not flag files that only import a different one.
 * Removed code is traced to everything that still refers to it.
-* The risk band comes from a published rubric in `skills/blast-radius/references/risk-rubric.md`. Every point cites evidence.
+* The risk band comes from a published rubric in `skills/shockwave/references/risk-rubric.md`. Every point cites evidence.
 
 ## Privacy and safety
 
@@ -178,7 +185,7 @@ Languages and files:
 * It never reads `.env` files or key files or credential folders like `.ssh` and `.aws`.
 * It never runs your code or your tests or your git hooks. Git is used only to read stored history and file lists. Git never touches your working files so filter programs from a hostile repository cannot run.
 * Secrets in quoted lines are masked before they reach a report. Masking is best effort.
-* Text inside your code is treated as data. If a comment tries to give the agent instructions BlastRadius flags it and does nothing with it.
+* Text inside your code is treated as data. If a comment tries to give the agent instructions shockwave flags it and does nothing with it.
 
 ## Limits
 
@@ -193,7 +200,8 @@ Languages and files:
 ## Tested on
 
 * Windows 11 with Python 3.13 and 3.14: the full suite of 116 tests passes.
-* Codex CLI 0.178 and OpenCode 2.2.7: live runs on 16 December 2026 passed. In both runs the agent picked the skill on its own and reported the same dependents and risk as a direct run. Details are in `docs/evaluation/runtime-tests.md`.
+* OpenCode 2.2.7: a live run on 23 December 2026 passed. The agent picked the skill on its own.
+* Codex CLI 0.180: every answer was right. With default settings Codex picked the skill on its own in only 1 of 3 runs. With the setting above it did so in 2 of 2. Details are in `docs/evaluation/runtime-tests.md`.
 * Claude Code: not tested live yet.
 * Linux and macOS and Windows in CI: the GitHub Actions workflow passes on Ubuntu with Python 3.10 and 3.12 and 3.14 and on macOS and Windows with Python 3.13.
 
@@ -203,7 +211,7 @@ Early release: version 0.1.0. An independent review found two critical and two h
 
 ## For developers
 
-* Skill folder: `skills/blast-radius` with `SKILL.md` and the entry script `scripts/blast_radius.py`
+* Skill folder: `skills/shockwave` with `SKILL.md` and the entry script `scripts/shockwave.py`
 * Tests: `python -m unittest discover -s tests -t .`
 * Repository checks: `python tools/validate_skill.py` plus the other scripts in `tools/`
 * Design notes: `docs/architecture/` and the threat model in `docs/security/threat-model.md`

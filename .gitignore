@@ -6,4 +6,4 @@ build/
 *.zip
 .DS_Store
 reports/
-.blast-radius-cache/
+.shockwave-cache/

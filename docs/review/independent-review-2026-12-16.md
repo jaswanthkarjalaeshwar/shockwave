@@ -1,4 +1,4 @@
-# Independent release review: BlastRadius (2026-12-16)
+# Independent release review: shockwave (2026-12-16)
 
 Reviewer: independent release reviewer (did not build the skill).
 Scope: repository at commit `36e4836` (9 commits, clean tree at start of review).
@@ -27,7 +27,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 | 4 | Security boundary tests present and executed | Partly met | Present and passing, but they encode the implementation's assumptions: one tracked lower-case filter, and space-separated secrets. The filter boundary is bypassable three ways (C1), and redaction misses common shapes (H1). |
 | 5 | Handles invalid and incomplete inputs predictably | Partly met | Traversal, absolute paths, option injection, missing base, shallow clone, no `.git`, broad roots and existing output files are all handled well. Garbage and truncated diffs report `complete` (M3). Oversized or unparsable files leave `complete` (M1). |
 | 6 | Evidence-backed structured output | Partly met | Every impact item carries evidence ids with sanitized excerpts. The schema is validated in CI and tests. However, `impact.nodes` is silently capped (M4) and secrets can appear in excerpts (H1). |
-| 7 | Installation instructions are accurate | Met | README and installer paths match the Agent Skills specification notes. A copy at `install test ü 空/blast-radius` runs under `python -I` and `py -3.13 -I` with byte-identical JSON. The installer plans by default, refuses a different existing copy and edits no config. The `npx skills` and plugin routes were not executable here. |
+| 7 | Installation instructions are accurate | Met | README and installer paths match the Agent Skills specification notes. A copy at `install test ü 空/shockwave` runs under `python -I` and `py -3.13 -I` with byte-identical JSON. The installer plans by default, refuses a different existing copy and edits no config. The `npx skills` and plugin routes were not executable here. |
 | 8 | Operates independently of other skills | Met | Standard library only (checked with `sys.stdlib_module_names`), no cross-repo imports, `tomllib` guarded. |
 | 9 | Limitations documented | Partly met | Limitations and heuristics are documented, but two SKILL.md claims are false in practice. "Parse problems" give `partial` (they give `complete`, M1). Non-literal dynamic imports are "reported as uncertainty" (usually dropped, M2). |
 | 10 | Compatibility claims reflect evidence | Met | COMPATIBILITY.md marks only direct CLI on Windows 11 with Python 3.13 and 3.14 as Tested, which matches my runs. The three agents are "Documented but untested". CI is stated as not run. |
@@ -40,7 +40,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### C1. Repository-controlled git filter drivers still execute during `--worktree` and `--unstaged`; the report says "neutralized"
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/gitio.py:198` (config key lower-cased, including the
+- Where: `skills/shockwave/scripts/shockwave_lib/gitio.py:198` (config key lower-cased, including the
   case-sensitive subsection name), `:225` (filter name taken from the lower-cased key), `:254` (only *tracked*
   `.gitattributes` files are read, via `git ls-files`), `:261` (any `.gitattributes` over 1 MiB is skipped),
   `:278` (case-sensitive comparison of the attribute value with the lower-cased name), `:246-248` (event says
@@ -49,7 +49,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
   filter driver is referenced by attributes. The check decides "referenced" with a partial re-implementation of
   git's attribute lookup, and git disagrees with it in at least three ways. Git honours untracked
   `.gitattributes` files, matches filter subsection names case-sensitively, and reads attribute files far larger
-  than 1 MiB. In each case BlastRadius concludes "not referenced", runs `git diff`, and git runs the
+  than 1 MiB. In each case shockwave concludes "not referenced", runs `git diff`, and git runs the
   repository's `clean` command on the modified file. The report then shows status `complete` and a security
   event with action `neutralized`, which is false.
 - Reproduction (all programs only `touch` a marker file; scripts in the reviewer scratch folder:
@@ -61,7 +61,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
   Positive control: plain `git status`/`git diff` in throwaway copies fires the markers (fsmonitor, clean, smudge,
   textconv, diff command and external diff all fired). Then
-  `python -I skills/blast-radius/scripts/blast_radius.py analyze --repo <repo> --worktree --format json`:
+  `python -I skills/shockwave/scripts/shockwave.py analyze --repo <repo> --worktree --format json`:
   ```
   hostile_tracked          analyze --worktree   exit=3 state=blocked  NEW_MARKERS=none          (documented case: correct)
   hostile_untracked_attr   analyze --worktree   exit=0 state=complete NEW_MARKERS=['hostile_untracked_attr-clean']
@@ -83,12 +83,12 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### C2. `--diff-file` labels an unapplied deletion as "implemented"; the removal turns into a harmless "modification"
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/diffparse.py:329-363` (`apply_hunks`: no start or end of
+- Where: `skills/shockwave/scripts/shockwave_lib/diffparse.py:329-363` (`apply_hunks`: no start or end of
   file anchoring for hunks with uneven context, ±3 line fuzz, and an empty pre-image matches anywhere) and
-  `skills/blast-radius/scripts/blast_radius_lib/commands.py:195-214` (reverse application is tried first. Once it
+  `skills/shockwave/scripts/shockwave_lib/commands.py:195-214` (reverse application is tried first. Once it
   succeeds the forward direction is never tried, so "both directions apply" is never seen as ambiguous).
 - What is wrong: a hunk that deletes lines at the end of a file has leading context but no trailing context.
-  Git requires such a hunk to match at end of file. BlastRadius does not, so the reverse application succeeds
+  Git requires such a hunk to match at end of file. shockwave does not, so the reverse application succeeds
   on the *unapplied* file too. The diff is reported as already applied. The "before" snapshot is rebuilt by
   inserting the deleted lines a second time, so the removed function exists on both sides and becomes
   `modified`. The removal disappears, and so do the breaking contract item, the broken references and the
@@ -99,7 +99,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
   ```
   $ git apply -R --check rm_other_U3.diff   -> error: patch does not apply   (git: NOT applied)
   $ git apply --check rm_other_U3.diff      -> exit 0                        (git: applies forward = proposed)
-  $ python -I .../blast_radius.py analyze --repo fx/py --diff-file rm_other_U3.diff --format json
+  $ python -I .../shockwave.py analyze --repo fx/py --diff-file rm_other_U3.diff --format json
   TOOL: implemented | "the diff reverse-applies to the working tree (already applied)"
         symbols [('sym:pkg/core.py::other', 'modified')], contracts: [], broken refs: [],
         findings [('medium','runtime_coupling'), ('info','risk_summary')], risk band low (3 points)
@@ -126,7 +126,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### H1. Secret redaction misses the most common assignment forms; secrets reach JSON, Markdown and `symbols` output verbatim
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/sanitize.py:22-36`. The `assignment` rule needs `\b`
+- Where: `skills/shockwave/scripts/shockwave_lib/sanitize.py:22-36`. The `assignment` rule needs `\b`
   before the keyword, which never matches after `_`, so `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`, `GITHUB_TOKEN`
   and `API_SECRET` are not caught. It also needs a quoted value without spaces. The token rules also start
   with `\b`, so a token glued to a word character (`"token" + "ghp_..."`, `tokenghp_...`) is missed. There is no
@@ -142,7 +142,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
   in a `postgres://user:pw@` URL.
 - Why high rather than critical: the secret is already in the analysed repository. The added exposure comes
   when a report is shared (CI artifact, PR comment, a model provider). Users are told the reports are safe:
-  `README.md:140` says "secrets redacted", `skills/blast-radius/references/security.md:24` says "secret-like
+  `README.md:140` says "secrets redacted", `skills/shockwave/references/security.md:24` says "secret-like
   values redacted", and `docs/security/threat-model.md:36` lists redaction as the control for "Secrets in
   reports".
 - Fix: replace the leading `\b` with a lookbehind that allows `_` and other word characters before the keyword
@@ -153,7 +153,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### H2. A package `__init__.py` is not modelled as a dependency of `from pkg.sub import name` importers (false negatives in "precise" Python)
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/linker.py:533-560`, the from-import branch. A
+- Where: `skills/shockwave/scripts/shockwave_lib/linker.py:533-560`, the from-import branch. A
   `package_init` edge exists, but only for `from pkg import submodule` (`:553-554`). `from pkg.core import
   name` resolves `base_key` to `pkg/core.py` (`:534`) and adds only the `from_import` edge to that module
   (`:560`), with no edge to the ancestor `__init__.py` files. The same applies to relative imports inside the
@@ -164,7 +164,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
   says `complete` with no uncertainty.
 - Reproduction (`fx/py`):
   ```
-  $ python -I .../blast_radius.py dependents --repo fx/py --target pkg/__init__.py --format json
+  $ python -I .../shockwave.py dependents --repo fx/py --target pkg/__init__.py --format json
   direct: app/dyn.py, app/reexport_user.py, pkg/alias_user.py, pkg/util.py; transitive: app/main.py, tests/test_main.py
   missing: pkg/other_user.py, app/cyc_b.py, tests/test_core.py, pkg/sub/deep.py (+ app/cyc_a.py, app/top.py, pkg/sub/deeper.py)
   $ python -c "...make pkg/__init__.py raise...; import pkg.other_user"  ->  pkg.other_user import fails: broken init
@@ -180,7 +180,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### M1. Files skipped for size or parse failure leave status `complete`; their imports silently drop out of the impact set
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/indexer.py:91-92` (a `too_large` file is recorded as
+- Where: `skills/shockwave/scripts/shockwave_lib/indexer.py:91-92` (a `too_large` file is recorded as
   excluded and no partial reason is added; partial reasons exist only for the max-files, time and total-bytes
   budgets at `:100`, `:169` and `:171`), `indexer.py:163` (parse errors are only appended to a list) and
   `commands.py:656-657` (parse errors become a coverage note). The CLI accepts `--max-file-bytes 0` and
@@ -207,7 +207,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### M2. Non-literal dynamic imports and reflection are dropped unless their enclosing function is on a traversal path
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/commands.py:601-607`. A dynamic construct is kept only if
+- Where: `skills/shockwave/scripts/shockwave_lib/commands.py:601-607`. A dynamic construct is kept only if
   `scope_node in state or u["path"] in changed_paths`.
 - What is wrong: SKILL.md says "non-literal dynamic imports are reported as uncertainty, not resolved". A
   non-literal `importlib.import_module(name)` is exactly the construct that may load the changed module without
@@ -225,7 +225,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### M3. Unusable or malformed diffs produce `complete` reports
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/diffparse.py` (hunk line counts are not checked against
+- Where: `skills/shockwave/scripts/shockwave_lib/diffparse.py` (hunk line counts are not checked against
   the header) and `commands.py:388-400`.
 - Reproduction (`--repo fx/py --diff-file X`):
   ```
@@ -241,7 +241,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 #### M4. `impact.nodes` is silently capped at 3,000 entries
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/commands.py:630` (`sorted(state, ...)[:3000]`).
+- Where: `skills/shockwave/scripts/shockwave_lib/commands.py:630` (`sorted(state, ...)[:3000]`).
 - Reproduction: generated repository of 6,001 files (binary-tree import chains, `run_perf.py`).
   `analyze --worktree --format json`: `state=complete`, `impact.files` has 5,998 entries, but
   `impact.nodes` has exactly 3,000 of about 12,000 impacted nodes. No note, warning or count says so.
@@ -251,7 +251,7 @@ Counts: 2 critical, 2 high, 4 medium, 8 low.
 
 ### Low
 
-- L1. Sequencing reports false dependency cycles. `skills/blast-radius/scripts/blast_radius_lib/sequencing.py:12-41`
+- L1. Sequencing reports false dependency cycles. `skills/shockwave/scripts/shockwave_lib/sequencing.py:12-41`
   treats every node left over by Kahn's algorithm as "the cycle". That includes every file downstream of a
   cycle. Repro: `analyze --repo fx/py --worktree` (helper signature change) prints "These callers form a
   dependency cycle and must change together: app/cyc_a.py, app/cyc_b.py, app/top.py". `app/top.py` only
@@ -369,8 +369,8 @@ Each item below was checked by running the tool, not by reading claims.
   minimal environment and `-c` overrides.
 - Repository hygiene:
   - `validate_skill`, `security_lint`, `check_stdlib_only` and `scan_secrets` pass.
-  - `.claude-plugin/marketplace.json` follows the Agent Skills specification notes 4.1: name `blast-radius-skills` (not
-    `agent-skills`), plugin `blast-radius` (no `claude-` prefix), `source: "./"`.
+  - `.claude-plugin/marketplace.json` follows the Agent Skills specification notes 4.1: name `shockwave-skills` (not
+    `agent-skills`), plugin `shockwave` (no `claude-` prefix), `source: "./"`.
   - CI has top-level `permissions: contents: read`, no `pull_request_target`, concurrency with cancel, and
     `persist-credentials: false`. Its pinned SHAs match CONVENTIONS section 10 exactly.
   - `tools/package_skill.py` is reproducible: identical sha256 across two builds, 41 sorted entries,
@@ -440,7 +440,7 @@ because `unknown_external` now counts the non-literal `__import__` (M2). The TS 
 
 #### N1 (high, regression from the C1 fix). A clean sparse checkout is reported as mass deletion with breaking-change findings
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/wtdiff.py:99-100`. A base entry (HEAD tree or index)
+- Where: `skills/shockwave/scripts/shockwave_lib/wtdiff.py:99-100`. A base entry (HEAD tree or index)
   whose file is absent from the working tree is recorded as `deleted`. The skip-worktree bit is never
   consulted, so files outside the sparse-checkout cone count as deleted. `git diff` used to apply that rule
   itself.
@@ -458,7 +458,7 @@ because `unknown_external` now counts the non-literal `__import__` (M2). The TS 
 
 #### N2 (high). Redaction still misses secret literals that are not the value of a secret-named assignment; env-read lines reach normal reports
 
-- Where: `skills/blast-radius/scripts/blast_radius_lib/sanitize.py` (the assignment rules key on the name being
+- Where: `skills/shockwave/scripts/shockwave_lib/sanitize.py` (the assignment rules key on the name being
   assigned; `bearer` is the only auth-scheme rule; nothing covers webhook URLs).
 - Reproduction (values built at runtime, `run_secrets2.py`, plus a `sanitize.excerpt` probe):
   ```

@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.1.0] - Unreleased
 
+The skill, its folder, its command and the repository are now called shockwave. Report schema names changed with it.
+
 Released under the MIT license.
 
 ### Security

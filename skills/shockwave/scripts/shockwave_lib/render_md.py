@@ -29,7 +29,7 @@ def render(r, detail="summary"):
     out = []
     cmd = r.get("run", {}).get("command", "analyze")
     st = r["status"]
-    out.append("# BlastRadius %s report" % cmd)
+    out.append("# shockwave %s report" % cmd)
     head = "**Status:** %s | **Mode:** %s" % (st["state"], r["execution"]["mode"])
     change = r.get("scope", {}).get("change") or {}
     if change.get("selector"):
@@ -115,7 +115,7 @@ def render(r, detail="summary"):
                 out.append("- %s (%s)" % (code(_short(u["node"])), ", ".join(u["why"])))
         cmds = [c for c in t.get("suggested_commands", []) if c.get("command")]
         if cmds:
-            out.append("\nSuggested commands (advisory; BlastRadius did not run them, and running them executes repository code):")
+            out.append("\nSuggested commands (advisory; shockwave did not run them, and running them executes repository code):")
             out.append("```")
             for c in cmds:
                 out.append(c["command"])

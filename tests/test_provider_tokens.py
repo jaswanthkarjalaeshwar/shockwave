@@ -5,7 +5,7 @@ Token-shaped strings are built at runtime so no secret-like literal is committed
 import unittest
 
 from tests import helpers  # noqa: F401  (puts the skill scripts on sys.path)
-from blast_radius_lib import sanitize
+from shockwave_lib import sanitize
 
 CASES = [
     ("npm_", "A1b2" * 9),

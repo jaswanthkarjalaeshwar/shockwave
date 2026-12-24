@@ -21,7 +21,7 @@ license statements. No code from these projects was copied.
 | CodeScene | Behavioural analysis: hotspots, change coupling from history | Commercial service; history-based, not structural | Commercial (UNVERIFIED) |
 | Impact-analysis Agent Skills | None known at time of writing | Not searched for this release | UNVERIFIED |
 
-## Remaining gaps that BlastRadius addresses
+## Remaining gaps that shockwave addresses
 
 - Symbol-level and name-level precision across Python and JS/TS in one graph, including
   re-export barrels, workspaces and tsconfig aliases, without installing either toolchain.

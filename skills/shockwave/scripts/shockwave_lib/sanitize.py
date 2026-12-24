@@ -4,7 +4,7 @@ Every excerpt taken from an analysed repository passes through ``excerpt()``: co
 bidirectional, zero-width and tag characters are removed, secret-like values are
 redacted, and the text is truncated. ``detect_instructions()`` flags text that reads like
 instructions to an AI agent. Detection is heuristic; the real control is structural:
-BlastRadius has no code path that acts on analysed content.
+shockwave has no code path that acts on analysed content.
 """
 
 from __future__ import annotations

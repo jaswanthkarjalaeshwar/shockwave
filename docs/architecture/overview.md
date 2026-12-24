@@ -14,7 +14,7 @@ CLI (cli.py) -> commands.py
 
 ## Layers
 
-- Layer A, deterministic core: everything under `skills/blast-radius/scripts/`. Standard library
+- Layer A, deterministic core: everything under `skills/shockwave/scripts/`. Standard library
   only, no LLM, no network, no execution of analysed content.
 - Layer B, portable skill: `SKILL.md` plus `references/` loaded on demand.
 - Layer C, platform integration: optional `.claude-plugin/marketplace.json`; installation

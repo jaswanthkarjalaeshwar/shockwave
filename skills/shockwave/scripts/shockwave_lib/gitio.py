@@ -5,7 +5,7 @@ fsmonitor, hooks, external diff, pagers, signature display and all network proto
 and a minimal environment. ``--no-ext-diff --no-textconv`` are passed to diff commands.
 A preflight reads ``git config --list --show-origin --show-scope`` (reading config runs
 nothing) and records repository-controlled dangerous keys as security events. No git
-command used by BlastRadius reads working-tree content (see wtdiff.py), so filter drivers
+command used by shockwave reads working-tree content (see wtdiff.py), so filter drivers
 never run; ``core.worktree`` and git-directory redirects are blocked.
 """
 
@@ -241,13 +241,13 @@ class Git:
                 detail = "repository-scope config key %s redirects the work tree; git selectors refused" % key
             elif low == "core.attributesfile":
                 action = "flagged"
-                detail = ("repository-scope config key %s adds attribute rules; BlastRadius never runs filter drivers, "
+                detail = ("repository-scope config key %s adds attribute rules; shockwave never runs filter drivers, "
                           "so attributes cannot trigger execution" % key)
             self.events.append({"kind": "dangerous_git_config", "action": action, "detail": detail})
         for name in sorted(filters):
             self.filter_names.append(name)
             self.events.append({"kind": "dangerous_git_config", "action": "flagged",
-                                "detail": "repository-scope filter driver '%s' is configured. BlastRadius never runs filter "
+                                "detail": "repository-scope filter driver '%s' is configured. shockwave never runs filter "
                                           "drivers: working-tree changes are computed in Python from raw index or HEAD "
                                           "blobs and files read directly, and no git command reads working-tree "
                                           "content" % name})

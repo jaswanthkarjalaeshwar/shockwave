@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/blast-radius/report.schema.json",
-  "title": "BlastRadius report",
-  "description": "Versioned report envelope for blast-radius 1.x. Consumers must validate reports and treat every field as untrusted data.",
+  "$id": "https://example.invalid/shockwave/report.schema.json",
+  "title": "shockwave report",
+  "description": "Versioned report envelope for shockwave 1.x. Consumers must validate reports and treat every field as untrusted data.",
   "type": "object",
   "required": ["schema", "schema_version", "tool", "run", "status", "execution", "scope", "inputs", "summary", "findings",
                "evidence", "coverage", "unresolved_questions", "warnings", "security_events", "resources", "next_actions"],
   "properties": {
-    "schema": {"const": "blast-radius.report"},
+    "schema": {"const": "shockwave.report"},
     "schema_version": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
     "tool": {
       "type": "object", "required": ["name", "version"],
-      "properties": {"name": {"const": "blast-radius"}, "version": {"type": "string"}}
+      "properties": {"name": {"const": "shockwave"}, "version": {"type": "string"}}
     },
     "run": {
       "type": "object", "required": ["id", "started_at", "finished_at", "deterministic"],

@@ -215,7 +215,7 @@ class H1RedactionTests(unittest.TestCase):
         }
 
     def test_unit_shapes(self):
-        from blast_radius_lib.sanitize import redact
+        from shockwave_lib.sanitize import redact
         s = self.secrets()
         samples = [
             'DB_PASSWORD = "%s"' % s["db"], "AWS_SECRET_ACCESS_KEY = '%s'" % s["aws"],
@@ -231,7 +231,7 @@ class H1RedactionTests(unittest.TestCase):
                 self.assertNotIn(value, out, sample)
 
     def test_false_positives_are_left_alone(self):
-        from blast_radius_lib.sanitize import redact
+        from shockwave_lib.sanitize import redact
         for text in ("max_tokens=4096", 'token_type = "bearer"', "def check(password: str) -> bool:",
                      'password_field = form.get("password")', "risk-assessment-framework-2026-v2-final",
                      "tokenizer = Tokenizer()", "secret_santa = 12", "password = get_password()", "token = None",
@@ -506,14 +506,14 @@ class N2NamedSecretTests(unittest.TestCase):
         ]
 
     def test_reviewer_shapes_are_masked(self):
-        from blast_radius_lib.sanitize import excerpt, redact
+        from shockwave_lib.sanitize import excerpt, redact
         for template, value in self.shapes():
             line = template % value
             self.assertNotIn(value, redact(line)[0], template)
             self.assertNotIn(value, excerpt(line)["text"], template)
 
     def test_false_positive_guards(self):
-        from blast_radius_lib.sanitize import redact
+        from shockwave_lib.sanitize import redact
         for text in ('raise ValueError("invalid token supplied")', 'token_type = "bearer"',
                      'password_field = form.get("password")', '@app.route("/api/tokens")', 'name = "Ada Lovelace"',
                      "Basic authentication is required for this endpoint", 'log.info("password reset requested")',
