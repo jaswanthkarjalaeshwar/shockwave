@@ -50,7 +50,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(REPO, "dist", "shockwave.zip"))
     args = ap.parse_args()
     digest, n = build(args.skill, args.out)
-    print("%s  %s (%d files)" % (digest, os.path.relpath(args.out, REPO), n))
+    print("%s  %s (%d files)" % (digest, args.out, n))
     return 0
 
 
