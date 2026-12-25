@@ -16,7 +16,7 @@ Think of a house. Before you take out a wall you want to know what it holds up. 
 It reads your project and draws a map of what uses what. Then it starts at your change and follows the map to everything that depends on it. It only reads. It never runs your code and never changes it.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["You change the function create_user"] --> B["The server code that calls it"]
     A --> T["The test that checks it"]
     B --> C["The web address the server offers"]
@@ -34,7 +34,7 @@ This is real output. I left out some lines and cut the long ones.
 
 ```text
 ### Direct: 3 file(s)
-- `services/api/app.py`, depth 1: `services/api/app.py::post_user calls ...
+- `services/api/app.py`, depth 1: ...
 - `services/core/__init__.py`, depth 1: ...
 - `tests/test_users.py` (test), depth 1: ...
 
@@ -45,7 +45,7 @@ This is real output. I left out some lines and cut the long ones.
 - `web/src/index.ts`, depth 4: ...
 
 ### External consumers (cannot be verified locally): 2 surface(s)
-- http route `POST /api/users`: HTTP route; clients outside this repository ...
+- http route `POST /api/users`: HTTP route; clients outside ...
 
 Critical paths with no discoverable test:
 - `route:POST /api/users` (HTTP route)
