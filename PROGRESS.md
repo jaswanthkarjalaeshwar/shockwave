@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: 2026-12-16. Version 0.1.0 (early release). Published at github.com/jaswanthkarjalaeshwar/shockwave.
+Last updated: 2026-12-24. Version 0.1.0 (early release). Published at github.com/jaswanthkarjalaeshwar/shockwave.
 
 ## Current state
 
@@ -12,8 +12,9 @@ Last updated: 2026-12-16. Version 0.1.0 (early release). Published at github.com
 - Re-verification (appended to the review file): all 16 original findings confirmed fixed; two new
   high findings (N1 sparse checkout reported as deletions, N2 residual redaction gaps) are fixed
   with regression tests; N3 (slower working-tree path) is recorded as a known limitation.
-- Release readiness: **early release**. Live agent tests and CI are pending. No known open
-  critical or high defect.
+- Release readiness: **early release**. Live runs in Codex and OpenCode passed on 2026-12-23
+  (`docs/evaluation/runtime-tests.md`) and CI passes on every push. Claude Code has not been tested
+  live. No known open critical or high defect.
 
 ## Review findings and status
 
@@ -55,8 +56,8 @@ Command (repository root): `python -m unittest discover -s tests -t .`
 
 | Date | Interpreter (Windows 11, git 2.51) | Result |
 |---|---|---|
-| 2026-12-17 | Python 3.14.4 | 108 tests, 0 failures, 0 errors (205 s) |
-| 2026-12-17 | Python 3.13.14 | 108 tests, 0 failures, 0 errors (178 s) |
+| 2026-12-24 | Python 3.14.4 | 119 tests, 0 failures, 0 errors, each test in a process of its own |
+| 2026-12-24 | Python 3.13.14 | 119 tests, 0 failures, 0 errors, each test in a process of its own |
 
 Tools on the same tree: `validate_skill` valid; `security_lint` 0 problems; `check_stdlib_only`
 0 problems (Python 3.10 grammar); `scan_secrets` 0 findings; `package_skill` two builds with
@@ -72,7 +73,7 @@ mutation evaluation 4 of 4 detected.
 ## Not executed
 
 - None for CI: the first GitHub Actions run (50030435434) passed every job.
-- Live agent runs and the activation, workflow, baseline and cross-model evaluations.
+- A live run in Claude Code, and the activation, workflow, baseline and cross-model evaluations.
 - `skills-ref validate` (the bundled validator mirrors its checks).
 
 ## Architectural decisions
@@ -88,6 +89,8 @@ verification (revised after the review); 0006 working-tree diffs computed in Pyt
 - `--worktree`/`--unstaged` hash every tracked file instead of trusting cached stat data, so they
   are slower than git on large repositories (about 1.7 times the earlier `git diff` path on a
   6,001-file test repository). A stat-based fast path is a possible future improvement.
+- Two versions of a file in which very many lines look the same are compared within a fixed amount
+  of work. Beyond that, a few more lines than necessary can count as changed.
 - Files outside a sparse-checkout cone are not indexed from disk, so dependents inside them are
   not reported (noted in the report).
 - Name-based redaction masks some harmless literals on lines that mention secrets (for example a
@@ -106,6 +109,5 @@ Skill `skills/shockwave/`; tests `tests/` (review regressions in
 
 ## Resume instructions
 
-1. Run the suite (expect 108 passing) and the four tools in `tools/`.
-2. Maintainer: finish the re-verification of the review fixes, run live agent tests on Claude
-   Code, Codex and OpenCode, then run CI on the public repository and update COMPATIBILITY.md.
+1. Run the suite (expect 119 passing) and the four tools in `tools/`.
+2. Maintainer: run the live test in Claude Code and update COMPATIBILITY.md.

@@ -19,11 +19,17 @@ from __future__ import annotations
 
 import difflib
 import stat
+from bisect import bisect_left
+from collections import Counter
+from heapq import heapify, heappop, heappush
+from itertools import accumulate
 
 from .diffparse import FileDiff, Hunk
 from .fsguard import is_link_stat, path_exclusion, sensitive_reason
 from .gitio import blob_id
 from .util import any_glob, decode_text, looks_binary
+
+_WORK = 10_000_000  # so many steps, about a second, go into comparing one file in the exact way
 
 
 def _lines(data: bytes):
@@ -34,18 +40,103 @@ def _lines(data: bytes):
     return lines
 
 
+def _shared(old, new, work=_WORK):
+    """What both versions have in the same order: [(line in ``old``, line in ``new``, how many)].
+
+    difflib finds that best, but would need hours when thousands of lines look the same, as ``},``
+    in a lock file. When it needs more than ``work`` steps, the file is first divided at the lines
+    that occur only once, until the parts are small.
+    """
+    counts, matcher = Counter(new), difflib.SequenceMatcher(None, old, new, autojunk=False)
+    steps = [0, *accumulate(1 + counts[line] for line in old)]
+    for divide in (False, True):
+        small = work // 1000 if divide else work
+        todo, found, left, complete = [(0, len(old), 0, len(new))], [], work, True
+        while todo and (complete or divide):
+            a, b, c, d = todo.pop()
+            cost, search, blocks = steps[b] - steps[a], 4 * (b - a + d - c), []
+            if cost > small or divide:
+                search = search if cost > small and search <= left else 0
+                blocks = [block for block in _divided(old, new, a, b, c, d, search) if block[2]]
+                left -= search
+            if not blocks and cost <= left:
+                block = tuple(matcher.find_longest_match(a, b, c, d))
+                blocks = [block] if block[2] else []
+                left -= cost
+            elif not blocks:
+                complete = False
+            for i, j, size in [*blocks, (b, d, 0)] if blocks else ():
+                if a < i and c < j:
+                    todo.append((a, i, c, j))
+                a, c = i + size, j + size
+            found += blocks
+        if complete:
+            break
+    return sorted(found)
+
+
+def _divided(old, new, a, b, c, d, search):
+    """The same for one part: how it begins and ends and, with ``search``, the lines that each version has only once there."""
+    first = last = 0
+    while a + first < b and c + first < d and old[a + first] == new[c + first]:
+        first += 1
+    while a + first < b - last and c + first < d - last and old[b - last - 1] == new[d - last - 1]:
+        last += 1
+    ends, rows, once = [], [], []
+    if search:
+        here, there = Counter(old[a + first:b - last]), Counter(new[c + first:d - last])
+        at = {line: j for j, line in enumerate(new[c + first:d - last], c + first) if there[line] == 1}
+        for i in range(a + first, b - last):  # the longest row of them with the same order in both
+            j = at.get(old[i]) if here[old[i]] == 1 else None
+            if j is not None:
+                k = bisect_left(ends, j)
+                ends[k:k + 1], rows[k:k + 1] = [j], [(i, j, rows[k - 1] if k else None)]
+        row = rows[-1] if rows else None
+        while row:
+            once.append((row[0], row[1], 1))
+            row = row[2]
+    return [(a, c, first), *reversed(once), (b - last, d - last, last)]
+
+
+def _similar(old, new):
+    """{old path: new path} for files that share at least half of their lines, the most similar first.
+
+    How many lines two files share in any order is quick to tell and never less than what they share
+    in the same order. So only pairs that can still be the most similar ones are compared exactly.
+    """
+    counts = {rel: Counter(lines) for rel, lines in [*old.items(), *new.items()]}
+    work = min(_WORK, 5 * _WORK // (len(old) * len(new)))
+
+    def alike(same, o, n):
+        return 2 * same / max(1, len(old[o]) + len(new[n]))
+
+    pairs = [(o, n) for o in old for n in new if o.rsplit(".", 1)[-1] == n.rsplit(".", 1)[-1]]
+    queue = [(-alike(sum((counts[o] & counts[n]).values()), o, n), False, o, n) for o, n in pairs]
+    queue, found = [entry for entry in queue if entry[0] <= -0.5], {}
+    heapify(queue)
+    while queue:
+        _value, exact, o, n = heappop(queue)
+        if o in found or n in found.values():
+            continue
+        if exact:
+            found[o] = n
+            continue
+        ratio = alike(sum(size for _i, _j, size in _shared(old[o], new[n], work)), o, n)
+        if ratio >= 0.5:
+            heappush(queue, (-ratio, True, o, n))
+    return found
+
+
 def make_hunks(old_lines, new_lines):
     """Zero-context hunks (like ``git diff -U0``) from two line lists."""
-    big = len(old_lines) * len(new_lines) > 40_000_000
-    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=big)
-    hunks = []
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag == "equal":
-            continue
+    hunks, i1, j1 = [], 0, 0
+    for i2, j2, size in [*_shared(old_lines, new_lines), (len(old_lines), len(new_lines), 0)]:
         old_len, new_len = i2 - i1, j2 - j1
-        h = Hunk(i1 + 1 if old_len else i1, old_len, j1 + 1 if new_len else j1, new_len, "")
-        h.lines = [("-", x) for x in old_lines[i1:i2]] + [("+", x) for x in new_lines[j1:j2]]
-        hunks.append(h)
+        if old_len or new_len:
+            h = Hunk(i1 + 1 if old_len else i1, old_len, j1 + 1 if new_len else j1, new_len, "")
+            h.lines = [("-", x) for x in old_lines[i1:i2]] + [("+", x) for x in new_lines[j1:j2]]
+            hunks.append(h)
+        i1, j1 = i2 + size, j2 + size
     return hunks
 
 
@@ -190,24 +281,8 @@ def compute(git, root, mode, excludes, max_file_bytes, max_total_bytes):
     rest_new = [r for r in added if r not in renamed.values() and new_content.get(r) is not None
                 and not looks_binary(new_content[r])]
     if rest_old and rest_new and len(rest_old) * len(rest_new) <= 2500:
-        scored = []
-        for o in rest_old:
-            ol = _lines(old_content[o])
-            for n in rest_new:
-                if o.rsplit(".", 1)[-1] != n.rsplit(".", 1)[-1]:
-                    continue
-                m = difflib.SequenceMatcher(None, ol, _lines(new_content[n]), autojunk=False)
-                if m.quick_ratio() < 0.5:
-                    continue
-                ratio = m.ratio()
-                if ratio >= 0.5:
-                    scored.append((-ratio, o, n))
-        used_new = set()
-        for _neg, o, n in sorted(scored):
-            if o in renamed or n in used_new:
-                continue
-            renamed[o] = n
-            used_new.add(n)
+        renamed.update(_similar({rel: _lines(old_content[rel]) for rel in rest_old},
+                                {rel: _lines(new_content[rel]) for rel in rest_new}))
     for o, n in sorted(renamed.items()):
         fd = _filediff("renamed", o, n, old_content[o], new_content[n])
         fd.similarity = 100 if _norm(old_content[o]) == _norm(new_content[n]) else None

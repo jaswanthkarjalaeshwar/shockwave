@@ -1,9 +1,12 @@
 """Unit tests: sanitization, globs, JSONC, diff parsing and application, tokenizer, adapters, schema."""
 
+import difflib
+import random
+import time
 import unittest
 
 from tests import helpers  # noqa: F401  (sets sys.path)
-from shockwave_lib import sanitize
+from shockwave_lib import sanitize, wtdiff
 from shockwave_lib.adapters import generic, js_adapter, python_ast
 from shockwave_lib.diffparse import ApplyError, apply_hunks, parse_unified_diff
 from shockwave_lib.graph import normalize_route
@@ -284,6 +287,77 @@ class MiscTests(unittest.TestCase):
         self.assertTrue(validate({"a": 1, "b": "long"}, schema))
         self.assertTrue(validate({"a": 1, "c": 0}, schema))
         self.assertTrue(validate({"a": True}, {"properties": {"a": {"type": "integer"}}}))
+
+
+class ComparisonTests(unittest.TestCase):
+    """Working-tree files compared with their committed version, line by line."""
+
+    def check(self, old, new, *work):
+        """The shared lines are really the same, in the same order and never counted twice."""
+        shared, i, j = wtdiff._shared(old, new, *work), 0, 0
+        for a, b, size in shared:
+            self.assertTrue(size > 0 and a >= i and b >= j)
+            self.assertEqual(old[a:a + size], new[b:b + size])
+            i, j = a + size, b + size
+        return shared
+
+    def test_ordinary_files_and_files_that_are_too_much(self):
+        with open(__file__, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()[:400]
+        chance = random.Random(3)
+        for n in range(60):
+            old = [chance.choice("abc") for _ in range(80)] if n % 3 == 0 else lines
+            new = list(old)
+            for _ in range(chance.choice([0, 1, 5, 30])):
+                at, many = chance.randrange(len(new) + 1), chance.choice([1, 2, 9])
+                new[at:at + many] = [chance.choice(["x = 1", "return", "    y = %d" % n])
+                                     for _ in range(chance.choice([0, 1, many]))]
+            best = [op for op in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+                    if op[0] != "equal"]
+            hunks = [(h.old_start, h.old_len, h.new_start, h.new_len) for h in wtdiff.make_hunks(old, new)]
+            self.assertEqual(hunks, [(a + 1 if b > a else a, b - a, c + 1 if d > c else c, d - c)
+                                     for _tag, a, b, c, d in best])
+            for work in (0, 3000):
+                self.check(old, new, work)
+
+    def test_many_lines_that_look_the_same(self):
+        def lock(newer):
+            for n in range(3000):
+                version = "2.%d.0" % n if n in newer else "1.%d.0" % (n % 9)
+                yield from ('    "node_modules/pkg%d": {' % n, '      "version": "%s",' % version,
+                            '      "resolved": "https://registry.example/pkg%d-%s.tgz",' % (n, version),
+                            '      "dev": true,', '      "license": "MIT",', '      "engines": {',
+                            '        "node": ">=18"', "      }", "    },")
+        old, new = list(lock(())), list(lock(range(0, 3000, 5)))
+        started = time.monotonic()
+        hunks = wtdiff.make_hunks(old, new)
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual((len(hunks), sum(h.old_len for h in hunks), sum(h.new_len for h in hunks)), (600, 1200, 1200))
+
+    def test_moved_files(self):
+        """The same pairs as when every pair is compared in full."""
+        def in_full(old, new):
+            found = {}
+            pairs = [(-difflib.SequenceMatcher(None, old[o], new[n], autojunk=False).ratio(), o, n)
+                     for o in old for n in new if o[-3:] == n[-3:]]
+            for ratio, o, n in sorted(pairs):
+                if ratio <= -0.5 and o not in found and n not in found.values():
+                    found[o] = n
+            return found
+
+        chance, moved = random.Random(5), 0
+        for _ in range(150):
+            base = [["line %d" % chance.randrange(40) for _ in range(chance.randrange(12, 40))] for _ in range(3)]
+            files = {}
+            for name in ("a1.py", "a2.py", "a3.js", "a4.py", "b1.py", "b2.js", "b3.py", "b4.py"):
+                files[name] = list(chance.choice(base))
+                for _ in range(chance.randrange(6)):
+                    at = chance.randrange(len(files[name]))
+                    files[name][at:at + chance.randrange(3)] = ["line %d" % chance.randrange(40)]
+            old, new = ({f: lines for f, lines in files.items() if f[0] == side} for side in "ab")
+            self.assertEqual(wtdiff._similar(old, new), in_full(old, new))
+            moved += len(in_full(old, new))
+        self.assertGreater(moved, 150)
 
 
 if __name__ == "__main__":

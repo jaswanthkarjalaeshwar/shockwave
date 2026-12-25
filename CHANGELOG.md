@@ -23,6 +23,10 @@ Released under the MIT license.
 
 ### Fixed
 
+- `--worktree` and `--unstaged` no longer hang on large files in which many lines look the same,
+  such as a changed lock file or generated data. Comparing 20,000 such lines took from many seconds
+  to hours; now a file takes a few seconds at most. Moved files are found among up to 2,500 pairs
+  without comparing every pair in full. Ordinary files get exactly the same result as before.
 - Python imports of packages and modules outside the known import roots are no longer mistaken for
   third-party packages. A script or test now links to modules in its own folder (observed), and a
   package anywhere else in the repository is matched by name (inferred). A name that fits several

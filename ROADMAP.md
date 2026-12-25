@@ -4,11 +4,9 @@ Order reflects priority. Nothing here is implemented unless PROGRESS.md says so.
 
 ## Next
 
-1. Independent review (correctness, security, portability, documentation) of the 0.1.0 tree.
-2. Live agent runs on Claude Code, Codex and OpenCode to move COMPATIBILITY.md entries to Tested;
-   execute the activation and workflow evaluations in `evals/`.
-3. CI run on Linux and macOS, Python 3.10 to 3.14, once a remote exists.
-4. Contract drift depth: request/response contracts derived from route handler signatures,
+1. A live run in Claude Code (Codex and OpenCode are done), then the activation and workflow
+   evaluations in `evals/`.
+2. Contract drift depth: request/response contracts derived from route handler signatures,
    JavaScript auth middleware detection, Alembic and Django migration operations.
 
 ## Later
