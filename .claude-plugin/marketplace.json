@@ -3,12 +3,12 @@
   "owner": {
     "name": "Jaswanth Karjala Eshwar"
   },
-  "description": "shockwave: deterministic change-impact analysis as an Agent Skill.",
+  "description": "Know what a code change can break before it breaks.",
   "plugins": [
     {
       "name": "shockwave",
       "source": "./",
-      "description": "What a change could break, why, how far it spreads and what to test (Python, JS/TS)."
+      "description": "Know what a code change can break before it breaks."
     }
   ]
 }

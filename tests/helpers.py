@@ -127,6 +127,19 @@ def schema_errors(report):
     return validate(report, REPORT_SCHEMA)
 
 
+def readme_example():
+    """The first code block under "Example" in the README, line by line."""
+    with open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8") as fh:
+        block = fh.read().partition("\n## Example\n")[2].split("```")[1]
+    return [line for line in block.splitlines()[1:] if line]
+
+
+def not_printed(example, output):
+    """The lines of an example that a report does not show. A line that ends in three dots was cut there."""
+    shown = output.splitlines()
+    return [line for line in example if not any(s.startswith(line[:-4]) if line.endswith(" ...") else s == line for s in shown)]
+
+
 def impacted(report, cls=None):
     files = report["impact"]["files"]
     return {f["path"] for f in files if cls is None or f["class"] == cls}

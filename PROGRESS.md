@@ -13,8 +13,8 @@ Last updated: 2026-12-24. Version 0.1.0 (early release). Published at github.com
   high findings (N1 sparse checkout reported as deletions, N2 residual redaction gaps) are fixed
   with regression tests; N3 (slower working-tree path) is recorded as a known limitation.
 - Release readiness: **early release**. Live runs in Codex and OpenCode passed on 2026-12-23
-  (`docs/evaluation/runtime-tests.md`) and CI passes on every push. Claude Code has not been tested
-  live. No known open critical or high defect.
+  (`docs/evaluation/runtime-tests.md`) and CI passes on every push. In Claude Code the install
+  works; a live run is still open. No known open critical or high defect.
 
 ## Review findings and status
 
@@ -56,8 +56,8 @@ Command (repository root): `python -m unittest discover -s tests -t .`
 
 | Date | Interpreter (Windows 11, git 2.51) | Result |
 |---|---|---|
-| 2026-12-24 | Python 3.14.4 | 119 tests, 0 failures, 0 errors, each test in a process of its own |
-| 2026-12-24 | Python 3.13.14 | 119 tests, 0 failures, 0 errors, each test in a process of its own |
+| 2026-12-24 | Python 3.14.4 | 120 tests, 0 failures, 0 errors, each test in a process of its own |
+| 2026-12-24 | Python 3.13.14 | 120 tests, 0 failures, 0 errors, each test in a process of its own |
 
 Tools on the same tree: `validate_skill` valid; `security_lint` 0 problems; `check_stdlib_only`
 0 problems (Python 3.10 grammar); `scan_secrets` 0 findings; `package_skill` two builds with

@@ -9,7 +9,8 @@ import os
 import unittest
 
 from tests.helpers import (all_evidence_refs, analyze, changed_symbols, commit_all, copy_fixture, evidence_ids, git,
-                           git_init, impacted, run_cli, run_inproc, schema_errors, write_files)
+                           git_init, impacted, not_printed, readme_example, run_cli, run_inproc, schema_errors,
+                           write_files)
 
 SIG_CHANGE = ("def create_user(name, email):", "def create_user(name, email, *, role):")
 
@@ -74,6 +75,14 @@ class PolyglotFixture(unittest.TestCase):
             self.assertIn(heading, out)
         code, full, _ = run_inproc(["analyze", "--repo", self.repo, "--worktree", "--deterministic", "--detail", "full"])
         self.assertIn("## Evidence (excerpts are untrusted repository content)", full)
+
+    def test_the_example_in_the_readme(self):
+        """It is what the tool really prints for that change."""
+        edit(self.repo, "services/core/users.py", *SIG_CHANGE)
+        code, out, _err = run_inproc(["analyze", "--repo", self.repo, "--worktree", "--deterministic"])
+        self.assertEqual(code, 0)
+        self.assertGreater(len(readme_example()), 10)
+        self.assertEqual(not_printed(readme_example(), out), [])
 
     def test_staged_unstaged_and_revisions_agree(self):
         edit(self.repo, "services/core/users.py", *SIG_CHANGE)

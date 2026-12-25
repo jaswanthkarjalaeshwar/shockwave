@@ -50,6 +50,7 @@ Released under the MIT license.
 
 ### Added
 
+- README rewritten so that newcomers and technical readers both find their way. A test keeps its example equal to what the tool prints.
 - Commands: `capabilities`, `analyze`, `dependents`, `symbols`, `graph`, `compare-options`.
 - Change selectors: `--staged`, `--unstaged`, `--worktree` (with untracked files),
   `--base/--head` with `--merge-base`, `--diff-file` (applied or not detected, in-memory
